@@ -25,6 +25,16 @@ node tools/build-items.js "C:\lokasi\Item Library.csv"
 
 Lalu commit `api/_items.js` dan push.
 
+## Ganti dataset
+
+Daftar diisi langsung di tab TIM, bukan lewat menu Dataset. Saat mengganti dataset (misalnya dari percobaan ke asli):
+
+1. Di tab `PETUGAS` kolom A, isi satu sel `DATASET: TUTUP`.
+2. Ganti isi tab TIM.
+3. Ubah sel itu menjadi nama baru, misalnya `DATASET: ASLI`.
+
+Setiap perangkat membuang data lamanya sendiri sebelum mengirim atau menarik apa pun. Ubah penanda hanya sebelum hitung dimulai: isian yang belum terkirim ikut terbuang.
+
 ## Format Google Sheet
 
 Satu tab per Tim (`TIM 1` sampai `TIM 10`), judul kolom di baris 1:

@@ -558,6 +558,7 @@ function vMulai() {
     S.session = { tim, nama: inp.value.trim() }; if (!S.names.includes(S.session.nama)) S.names.push(S.session.nama);
     UI.q = ''; UI.f = 'all'; UI.cat = ''; UI.limit = 300; UI.lastBin = ''; touch();
     if (syReady() && (PROXY || S.demo || !dataRows(tim).length)) { go.disabled = true; go.textContent = `Mengambil dataset TIM ${tim}…`; await runSync('pull'); }
+    if (locked) { route(); return; }
     location.hash = '#/hitung';
   });
   upd(); if (tim && !nama) inp.focus();
@@ -806,6 +807,7 @@ async function addTemuan() {
   const tim = S.session.tim, err = $('#tf-err'); err.textContent = '';
   const bin = normT(tfEl('bin').value), item = normT(tfEl('item').value), cat = normT(tfEl('cat').value), ev = evalExpr(tfEl('qty').value);
   const bad = (msg, n) => { err.textContent = msg; tfEl(n).focus(); return false; };
+  if (locked) return bad(LOCK_MSG, 'bin');
   if (!bin) return bad('BIN wajib diisi', 'bin');
   const salahItem = itemError(item); if (salahItem) return bad(salahItem, 'item');
   if (!ev.ok) return bad(ev.err, 'qty'); if (ev.empty) return bad('QTY FISIK wajib diisi', 'qty');
@@ -930,7 +932,8 @@ function vDataset() {
     <label class="fld"><span>Tempel data <small>(baris pertama = judul kolom: BIN, ITEM, CATEGORY, QTY SISTEM)</small></span><textarea id="imp-x" rows="7" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></label>
     <div class="form-row" style="align-items:center"><input type="file" id="imp-f" accept=".csv,.tsv,.txt,text/csv,text/plain" style="flex:1 1 220px"><button class="btn pri" id="imp-go" disabled>Import</button></div>
     <div class="prev" id="imp-p"></div></div></div>
-  <div class="card"><div class="card-h"><h3>Google Sheets</h3><span class="sub">dataset bisa ditarik langsung dari tab TIM, tanpa tempel manual</span></div><div class="card-b"><div class="acts"><button class="btn pri" data-sy-run="pullall">Tarik semua TIM dari Sheet</button><button class="btn" data-sy-open>Pengaturan sambungan</button></div></div></div>
+  <div class="card"><div class="card-h"><h3>Google Sheets</h3><span class="sub">dataset bisa ditarik langsung dari tab TIM, tanpa tempel manual</span></div><div class="card-b"><div class="acts"><button class="btn pri" data-sy-run="pullall">Tarik semua TIM dari Sheet</button><button class="btn" data-sy-open>Pengaturan sambungan</button></div>
+    <div class="hint" style="margin-top:12px"><b>Ganti ke dataset baru:</b> isi <span class="mono">DATASET: TUTUP</span> di tab PETUGAS (sel A2 atau di bawah daftar nama), ganti isi tab TIM, lalu ubah sel itu menjadi nama baru, mis. <span class="mono">DATASET: ASLI</span>. Tiap perangkat membersihkan data lamanya sendiri. Penanda sekarang: <b>${esc(S.ds || 'belum ada')}</b>.</div></div></div>
   <div class="card"><div class="card-h"><h3>Dataset per Tim</h3></div><div class="scroll"><table class="tbl"><thead><tr><th>TIM</th><th class="num">Baris</th><th class="num">Terisi</th><th class="num">Item temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>
   <div class="grid2" style="margin-top:0">
     <div class="card"><div class="card-h"><h3>Daftar nama petugas</h3></div><div class="card-b">
@@ -1042,7 +1045,10 @@ async function detectProxy() {
   if (PROXY && syReady()) {
     loadItems();                                                             // daftar nama item untuk Item Temuan
     await checkLink(); refreshSyncLine(); paintSync();                       // pastikan token di Vercel cocok
-    if (syState !== 'fail' && hasSession()) await runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
+    if (syState !== 'fail') {
+      if (hasSession()) await runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
+      else await cekDataset(true).catch(() => { });
+    }
     queueAuto(100);                                                          // kirim isian yang tertinggal dari sesi lalu
   }
 }
@@ -1083,6 +1089,7 @@ function paintSync() {
   const p = pendingInfo(), ready = syReady();
   let st, text;
   if (saveFail) [st, text] = ['fail', 'GAGAL menyimpan, backup sekarang'];
+  else if (locked) [st, text] = ['warn', 'Dataset sedang diganti'];
   else if (!ready) [st, text] = proxyPending ? ['busy', 'Menyambung…'] : ['off', 'Belum tersambung ke Sheet'];
   else if (syState === 'fail') [st, text] = ['fail', p.total ? `${fmt(p.total)} belum terkirim` : 'Sheet tidak terjangkau'];
   else if (p.total) [st, text] = ['busy', 'Mengirim ke Sheet…'];
@@ -1112,6 +1119,30 @@ async function api(action, body = {}, ms = 60000) {
   try { j = JSON.parse(txt); } catch (e) { throw new Error(/^\s*</.test(txt) ? 'Google menjawab halaman web, bukan data. Pastikan deployment "Yang memiliki akses" = Siapa saja.' : 'Jawaban server tidak dikenali.'); }
   if (!j || j.ok !== true) throw new Error((j && j.error) || 'Server menolak permintaan.');
   return j;
+}
+
+/* --- ganti dataset: sel "DATASET: ..." di tab PETUGAS (kolom A) ---
+   Nilainya berubah  -> data lama di perangkat ini dibuang sebelum ada yang dikirim atau ditarik.
+   "DATASET: TUTUP"  -> selama admin mengganti isi Sheet, tidak ada yang dikirim atau ditarik. */
+const DS_RE = /^\s*DATASET\s*[:=]\s*(.+?)\s*$/i;
+let lastCek = 0, locked = false;
+const onlyNames = list => list.filter(n => !DS_RE.test(n));
+const LOCK_MSG = 'Dataset sedang diganti admin. Coba lagi sebentar.';
+async function cekDataset(force) {          // true = data lama baru saja dibuang
+  if (!force && !locked && Date.now() - lastCek < 60000) return false;
+  const p = await api('petugas', {}, 30000);
+  const found = p.petugas.map(n => DS_RE.exec(n)).find(Boolean), mark = found ? found[1].toUpperCase() : '';
+  let wiped = false;
+  if (mark && mark !== S.ds) {
+    const had = S.rows.length > 0 && !S.demo;
+    Object.assign(S, { rows: [], tomb: [], petugas: onlyNames(p.petugas), demo: false, ds: mark });
+    rev++; saveNow(); wiped = true; lastPull = 0;
+    if (had) toast('Dataset diganti: data lama di perangkat ini dibersihkan', 'info');
+    if (ROUTE === 'mulai') route(); else rerender();
+  }
+  locked = mark === 'TUTUP'; lastCek = Date.now(); refreshSyncLine();
+  if (locked) throw new Error(LOCK_MSG);
+  return wiped;
 }
 
 /* --- kirim --- */
@@ -1226,7 +1257,7 @@ async function doPull(tims) {
     }
     mergeTim(tim, res.rows, sum); sum.done++; lastPull = Date.now(); touch(true);
   }
-  if (sum.done && !S.petugas.length) { try { const p = await api('petugas', {}, 30000); if (p.petugas.length) { S.petugas = p.petugas; touch(true); } } catch (e) { } }
+  if (sum.done && !S.petugas.length) { try { const p = await api('petugas', {}, 30000); if (onlyNames(p.petugas).length) { S.petugas = onlyNames(p.petugas); touch(true); } } catch (e) { } }
   const t = [];
   if (sum.added) t.push(`${fmt(sum.added)} baris baru`);
   if (sum.upd) t.push(`${fmt(sum.upd)} isian diperbarui`);
@@ -1247,6 +1278,7 @@ async function runSync(kind, { silent = false, keep = false } = {}) {
   syBusy = true; syState = 'idle'; syErr = ''; syMsg = 'Menghubungi Google…'; paintSync();
   const parts = []; let bad = 0, conflictCount = 0, conflicts = [], warn = '', pulled = false;
   try {
+    if (await cekDataset(kind !== 'push') && kind === 'push') kind = 'pull';
     if (kind === 'retry') { for (const r of S.rows) delete r.syncErr; touch(); }
     if (kind === 'sync' || kind === 'push' || kind === 'force' || kind === 'retry') {
       const s = await doPush(kind === 'force'); parts.push(s.text); bad = s.bad; conflictCount = s.conflictCount; conflicts = s.conflicts; warn = s.warn;
@@ -1261,7 +1293,7 @@ async function runSync(kind, { silent = false, keep = false } = {}) {
     SY.last = { at: nowISO(), text, conflictCount, conflicts }; saveSync();
     if (!silent || bad || conflictCount || warn) toast(text, bad || warn ? 'err' : conflictCount ? 'info' : '');
   } catch (e) {
-    if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast('Gagal sinkron: ' + e.message, 'err'); }
+    if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast(locked ? e.message : 'Gagal sinkron: ' + e.message, 'err'); }
   } finally {
     syBusy = false; syMsg = ''; refreshSyncLine();
     if (pulled && ROUTE !== 'mulai') redraw(keep); else if (ROUTE !== 'mulai') paintKpis();
@@ -1294,6 +1326,7 @@ async function rowOp(op, tim, row, baru) {     // '' = berhasil, selain itu pesa
   await waitIdle(); if (syBusy) return 'Masih menyinkron, coba lagi sebentar.';
   syBusy = true; syMsg = 'Menyimpan ke Sheet…'; paintSync();
   try {
+    if (await cekDataset()) return 'Dataset sudah diganti. Tutup jendela ini, datanya dimuat ulang.';
     await doPush(false);       // isian yang tertunda dikirim dulu, selagi barisnya masih sama
     const body = { tim, nama: S.session.nama || 'APP', op, baru };
     if (row) Object.assign(body, { r: row.sr, bin: row.bin, item: row.item });
@@ -1304,7 +1337,7 @@ async function rowOp(op, tim, row, baru) {     // '' = berhasil, selain itu pesa
   } catch (e) {
     if (op === 'hapus' && /tidak ditemukan di Sheet/.test(e.message)) { localRowOp(op, tim, row, baru); return ''; }   // sudah tidak ada di Sheet
     return /Aksi tidak dikenal/.test(e.message) ? 'Script di Google masih versi lama. Tempel script versi 1.2, lalu deploy Versi baru.' : e.message;
-  } finally { syBusy = false; syMsg = ''; paintSync(); queueAuto(200); }
+  } finally { syBusy = false; syMsg = ''; paintSync(); queueAuto(locked ? 15000 : 200); }
 }
 function openRow(row) {
   const tim = S.session.tim, k = knownLists(), baru = !row;
@@ -1381,7 +1414,7 @@ async function testConn() {
     scriptOld = !(parseFloat(p.version) >= 1.2);
     if (scriptOld) html += ' <b>Script masih versi lama</b>: perbarui ke v1.2 agar tambah, ubah, dan hapus baris bisa.';
     say(html, 'ok'); syState = 'idle'; syErr = '';
-    try { const pt = await api('petugas', {}, 30000); if (pt.petugas.length) { S.petugas = pt.petugas; touch(true); say(html + ` Daftar petugas diambil (${fmt(pt.petugas.length)} nama).`, 'ok'); } } catch (e) { }
+    try { const pt = await api('petugas', {}, 30000), nm = onlyNames(pt.petugas); if (nm.length) { S.petugas = nm; touch(true); say(html + ` Daftar petugas diambil (${fmt(nm.length)} nama).`, 'ok'); } } catch (e) { }
     paintSync(); refreshSyncLine();
   } catch (e) { say(esc(e.message), 'bad'); paintSync(); refreshSyncLine(); }
 }
@@ -1421,6 +1454,7 @@ function openSync() {
 }
 function syncLineHTML() {
   if (proxyPending) return '<span class="hint">Memeriksa sambungan…</span>';
+  if (locked) return '<span class="chip warn">Dataset sedang diganti admin</span> <span class="hint">Tunggu sebentar, lalu tekan Mulai hitung.</span>';
   if (syReady() && syState === 'fail') return `<span class="chip bad">Belum tersambung</span> <span class="hint">${esc(syErr)}</span> <button type="button" class="btn sm" data-sy-open>Cek sambungan</button>`;
   if (syReady()) return '<span class="chip ok">Google Sheets tersambung</span> <span class="hint">Dataset Tim diambil otomatis saat Mulai.</span>' + (scriptOld ? '<div class="hint bad" style="margin-top:6px">Script di Google masih versi lama: tambah, ubah, dan hapus baris belum bisa.</div>' : '');
   if (PROXY) return `<span class="chip warn">Pengaturan di Vercel belum lengkap</span> <span class="hint">${esc((PROXY.missing || []).join(', '))}</span>`;
