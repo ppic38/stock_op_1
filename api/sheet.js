@@ -4,7 +4,21 @@
 //   APPS_SCRIPT_TOKEN  sama persis dengan CFG.TOKEN di Apps Script
 // Tanpa PIN: siapa pun yang membuka alamat aplikasi bisa membaca dan mengubah data SO.
 
+const zlib = require('zlib'), crypto = require('crypto');
+
 const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris'];
+
+// Daftar nama item disimpan terenkripsi (repo publik); dibuka dengan token yang sama.
+let items = null, itemsKey = '';
+function bukaItems(token) {
+  if (items && itemsKey === token) return items;
+  const e = require('./_items.js'), b = s => Buffer.from(s, 'base64');
+  const d = crypto.createDecipheriv('aes-256-gcm', crypto.scryptSync(token, b(e.salt), 32), b(e.iv));
+  d.setAuthTag(b(e.tag));
+  items = JSON.parse(zlib.gunzipSync(Buffer.concat([d.update(b(e.data)), d.final()])).toString('utf8'));
+  itemsKey = token;
+  return items;
+}
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -22,6 +36,10 @@ module.exports = async (req, res) => {
     body = req.body;
     if (typeof body === 'string' || Buffer.isBuffer(body)) body = JSON.parse(String(body) || '{}');
   } catch (e) { return fail('Kiriman tidak terbaca.'); }
+  if (body && body.action === 'items') {            // dijawab di sini, tidak diteruskan ke Google
+    try { return res.status(200).json(Object.assign({ ok: true }, bukaItems(token))); }
+    catch (e) { return fail('Daftar item tidak bisa dibuka (token di Vercel berubah?). Buat ulang dengan tools/build-items.js.'); }
+  }
   if (!body || !ACTIONS.includes(body.action)) return fail('Aksi tidak dikenal.');
 
   try {

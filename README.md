@@ -1,13 +1,29 @@
 # Grand SO 2026
 
-Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, lalu sinkronkan ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi (penghubung versi 1.2).
+Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi (penghubung versi 1.2).
 
-Satu file HTML, tanpa server dan tanpa database. Data tersimpan di browser dan dikirim ke Google Sheets lewat Google Apps Script.
+Satu file HTML tanpa database. Data tersimpan di browser dan dikirim ke Google Sheets lewat Google Apps Script.
 
 | File | Isi |
 |---|---|
 | `index.html` | Aplikasinya |
 | `apps-script/Code.gs` | Penghubung ke Google Sheets |
+| `api/sheet.js` | Perantara di Vercel |
+| `api/_items.js` | Daftar nama item untuk Item Temuan (terenkripsi) |
+| `tools/build-items.js` | Pembuat `api/_items.js` |
+
+## Daftar nama item
+
+Di **Item Temuan**, nama item dipilih dari daftar (tidak diketik bebas) dan kategori terisi otomatis. Daftarnya berasal dari file *Item Library*; hanya nama dan kategori yang dipakai, dienkripsi dengan `APPS_SCRIPT_TOKEN`.
+
+Untuk memperbarui daftar, atau setelah mengganti token:
+
+```
+$env:APPS_SCRIPT_TOKEN='token-anda'
+node tools/build-items.js "C:\lokasi\Item Library.csv"
+```
+
+Lalu commit `api/_items.js` dan push.
 
 ## Format Google Sheet
 
@@ -44,7 +60,7 @@ Paket Hobby Vercel hanya untuk pemakaian pribadi / non-komersial.
 
 ## Tanpa Vercel
 
-Buka `index.html`, klik **Sheet: atur**, isi URL web app dan token, lalu **Simpan & tes koneksi**.
+Buka `index.html`, ketuk **Belum tersambung ke Sheet** di bagian atas, isi URL web app dan token, lalu **Simpan & tes koneksi**. Tanpa Vercel, pilihan nama item hanya berasal dari dataset yang sudah dimuat.
 
 ## Keamanan
 

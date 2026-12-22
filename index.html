@@ -26,15 +26,12 @@ h1{margin:0;font-size:22px;letter-spacing:-.01em}
 .nav a.on{background:#fff;color:#0a0a0a}
 .nb{display:inline-block;min-width:19px;padding:0 6px;margin-left:5px;border-radius:99px;background:#f59e0b;color:#111;font-size:11px;line-height:18px;text-align:center}
 .who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px}
-.who-chip{display:inline-flex;align-items:center;gap:9px;background:#1e293b;border-radius:999px;padding:5px 13px;max-width:260px;white-space:nowrap}
+.who-chip{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:9px;background:#1e293b;border-radius:999px;padding:5px 13px;max-width:260px;white-space:nowrap}
 .who-chip span{overflow:hidden;text-overflow:ellipsis}
 .who-chip i{width:1px;height:14px;background:#475569}
 .who-sw{color:#cbd5e1;text-decoration:none;font-weight:600;border:1px solid #334155;border-radius:8px;padding:5px 11px}
 .who-sw:hover{background:#1e293b}
 .who-sw.pri{background:#fff;color:#0a0a0a;border-color:#fff}
-.save{display:inline-flex;align-items:center;gap:6px;color:#94a3b8;font-size:12px;white-space:nowrap}
-.save i{width:7px;height:7px;border-radius:50%;background:#22c55e}
-.save.saving i{background:#f59e0b}.save.fail i{background:#ef4444}.save.fail{color:#fca5a5}
 main{max-width:1180px;margin:0 auto;padding:20px 20px 70px}
 .banner{max-width:1180px;margin:14px auto 0;padding:0 20px}
 .banner>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--warn-bg);border:1px solid #fde68a;color:#78350f;border-radius:12px;padding:10px 14px}
@@ -134,11 +131,11 @@ a.kpi:hover{border-color:#94a3b8}
 .tf .btn{margin-top:19px;padding:10px 22px;font-size:14px}
 .tf input{padding:10px 12px;font-size:15px}
 /* sinkron Google Sheets */
-.syncb{display:inline-flex;align-items:center;gap:7px;border:1px solid #334155;background:transparent;color:#cbd5e1;border-radius:999px;padding:5px 12px;font-weight:600;font-size:12.5px;cursor:pointer;white-space:nowrap}
-.syncb:hover{background:#1e293b}
-.syncb i{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
-.syncb.ok i{background:#22c55e}.syncb.pend i{background:#f59e0b}.syncb.fail i,.syncb.warn i{background:#ef4444}.syncb.busy i{background:#38bdf8;animation:pulse 1s infinite}
-.syncb b{background:#f59e0b;color:#111;border-radius:99px;min-width:18px;padding:0 6px;font-size:11px;line-height:18px;text-align:center}
+.stat{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:#94a3b8;font-size:12px;padding:6px 0;cursor:pointer;white-space:nowrap}
+.stat i{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
+.stat.ok i{background:#22c55e}.stat.busy i{background:#38bdf8;animation:pulse 1s infinite}
+.stat.off,.stat.warn{color:#fcd34d}.stat.off i,.stat.warn i{background:#f59e0b}
+.stat.fail{color:#fca5a5;font-weight:700}.stat.fail i{background:#ef4444}
 @keyframes pulse{50%{opacity:.25}}
 .sy-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#f8fafc}
 .sy-grid{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px;margin:0}
@@ -174,46 +171,125 @@ a.kpi:hover{border-color:#94a3b8}
 .prev th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .prev td.num,.prev th.num{text-align:right}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
-@media (max-width:1000px){.grid2{grid-template-columns:1fr}.tf{grid-template-columns:1fr 1fr}.tf .btn{margin-top:0;grid-column:1/-1}}
+/* Hitung: dua bagian dalam satu menu */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#e2e8f0;border-radius:12px;padding:4px;max-width:460px;margin:12px 0 10px}
+.seg a{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 8px;border-radius:9px;text-decoration:none;color:var(--ink2);font-weight:700;font-size:13.5px;white-space:nowrap}
+.seg a b{font-size:11.5px;background:#cbd5e1;color:var(--ink);border-radius:99px;padding:0 8px;line-height:19px}
+.seg a.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
+.seg a.on b{background:var(--brand);color:#fff}
+.lead{margin-bottom:12px}
+.lead+.kpis,#kpis .kpis{margin:0 0 14px}
+.find{margin:0 0 10px}
+.find .search{width:100%;padding:11px 14px;font-size:15px}
+.card-h .sub:empty{display:none}
+/* pemilih nama item */
+.pick{position:relative}
+.pick-in{text-transform:uppercase}
+.pick-in::placeholder{text-transform:none}
+.pick.picked .pick-in{border-color:#16a34a;background:#f4fbf6}
+.pick-msg{color:var(--bad)}.pick-msg:empty{display:none}
+.pick-list{position:absolute;left:0;top:100%;margin-top:4px;z-index:60;width:max(100%,min(430px,calc(100vw - 48px)));max-height:min(320px,42vh);overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid #cbd5e1;border-radius:11px;box-shadow:0 14px 34px rgba(15,23,42,.22)}
+.pick-list button{display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;border:0;border-bottom:1px solid #f1f5f9;background:#fff;padding:10px 12px;cursor:pointer}
+.pick-list button b{font-size:13.5px;font-weight:600}
+.pick-list button small{color:var(--muted);font-size:11px;flex:none;max-width:38%;text-align:right}
+.pick-list button.on,.pick-list button:hover{background:#eff6ff}
+.pick-more{padding:10px 12px;font-size:12.5px;color:var(--muted)}
+input.auto{background:#f1f5f9;color:var(--ink2);font-weight:600}
+input.auto:focus{outline:0}
+.c-edit{width:1%;white-space:nowrap;text-align:right}
+body.on-mulai main{padding-bottom:30px}
+
+/* layar sentuh (HP & tablet): sasaran jari lebih besar, huruf 16px agar tidak zoom otomatis */
+@media (pointer:coarse){
+  input,select,textarea{font-size:16px}
+  .btn{min-height:42px}
+  .btn.sm{min-height:36px;padding:6px 12px}
+  .q{min-height:46px;font-size:18px}
+  .kp{min-height:40px}
+  .kp input{width:20px;height:20px}
+}
+@media (max-width:1000px){
+  .grid2{grid-template-columns:1fr}
+  .tf{grid-template-columns:1fr 1fr}
+  .tf .btn{margin-top:0;grid-column:1/-1;padding:12px}
+  main{padding:16px 16px 70px}
+  .banner{padding:0 16px}
+}
+/* tablet: baris jadi BIN | ITEM + kategori | QTY | tombol */
+@media (max-width:1000px) and (min-width:721px){
+  .top{gap:12px;padding:0 16px}
+  .brand span{display:none}
+  .nav{margin-left:0}
+  .nav a{padding:8px 12px}
+  .stat{position:absolute;left:16px;top:31px;padding:0;font-size:11px}
+  .brand{padding-bottom:16px}
+  .tbl.cards,.tbl.cards tbody{display:block}
+  .tbl.cards thead{display:none}
+  .tbl.cards tbody tr{display:grid;grid-template-columns:76px minmax(0,1fr) 150px auto;grid-template-areas:"bin item qty act" "bin cat qty act";column-gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid #eef2f6;scroll-margin-top:130px}
+  .tbl.cards td{display:block;padding:0;border:0;width:auto;min-width:0;background:none!important}
+  .tbl.cards tr.r-ok{background:#f4fbf6}
+  .cards .c-bin{grid-area:bin}.cards .c-item{grid-area:item;align-self:end;font-size:15px}.cards .c-cat{grid-area:cat;align-self:start;margin-top:2px}
+  .cards td.c-fis{grid-area:qty}.cards .c-fis .q{width:100%}.cards .c-fis .eh{left:10px}
+  .cards .c-edit,.cards .c-act{grid-area:act;width:auto}
+  .cards .c-meta{grid-column:2}
+  .toolbar .sp{display:none}
+  .toolbar select{max-width:190px}
+}
+/* HP */
 @media (max-width:720px){
-  :root{--hh:52px}
-  .top{padding:0 12px;gap:10px;height:var(--hh)}
-  .brand span,.save span{display:none}
-  .nav{position:fixed;left:0;right:0;bottom:0;margin:0;background:#0a0a0a;border-top:1px solid #1e293b;padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;gap:2px;z-index:40}
-  .nav a{flex:1;text-align:center;padding:10px 2px;font-size:13px}
-  .nb{margin-left:3px;padding:0 5px;min-width:17px;line-height:16px;font-size:10.5px}
-  main{padding:14px 12px 90px}
-  .banner{padding:0 12px}
-  .toasts{bottom:84px}
-  h1{font-size:19px}
-  .start-c{padding:20px}
-  .kpis{grid-template-columns:1fr 1fr}
-  .toolbar .search{flex-basis:100%}
+  :root{--hh:56px}
+  .top{padding:0 12px;gap:8px}
+  .brand{padding-bottom:17px}
+  .brand span{display:none}
+  .stat{position:absolute;left:12px;top:31px;padding:0;font-size:11px}
+  .nav{position:fixed;left:0;right:0;bottom:0;margin:0;background:#0a0a0a;border-top:1px solid #1e293b;padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;gap:4px;z-index:40}
+  .nav:empty{display:none}
+  .nav a{flex:1;text-align:center;padding:11px 2px;font-size:13px}
+  .who{gap:8px}
+  .who-chip{max-width:170px;gap:7px;padding:7px 12px}
+  .who-sw{display:none}
+  .who-sw.pri{display:inline-block}
+  main{padding:12px 10px 92px}
+  .banner{padding:0 10px}
+  .toasts{bottom:84px;width:calc(100% - 24px)}
+  h1{font-size:18px}
+  .start{margin:0 auto}
+  .start-c{padding:18px 16px}
+  .tims{grid-template-columns:repeat(2,1fr);gap:8px}
+  .start .btn.big{width:100%}
+  .seg{max-width:none;margin:10px 0}
+  .lead{font-size:12.5px}
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{padding:9px 12px}.kpi .v{font-size:20px}.kpi .s{display:none}.kpi .bar{margin-top:5px}
+  .find{position:sticky;top:var(--hh);z-index:20;background:var(--bg);margin:0 -10px;padding:8px 10px}
+  .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .toolbar .sp{display:none}
+  .toolbar select{width:100%;padding:9px 8px}
+  .toolbar .kp{grid-column:1/-1;min-height:0}
   .tf{grid-template-columns:1fr}
   .tf .btn{width:100%}
-  .tbl thead{display:none}
-  .tbl,.tbl tbody{display:block}
-  .tbl tbody tr{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid #eef2f6;scroll-margin-top:70px}
-  .tbl td{display:block;padding:0;border:0;background:none!important}
-  .tbl tr.r-ok{background:#f4fbf6}
-  .c-bin{grid-column:1;grid-row:1;font-size:15px}
-  .c-cat{grid-column:2;grid-row:1;text-align:right}
-  .c-item{grid-column:1/-1;min-width:0;font-size:15px}
-  .tbl td.c-fis{grid-column:1/-1;width:auto;display:flex;align-items:center;gap:10px}
-  .c-fis::before{content:"QTY FISIK";width:72px;flex:none;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--muted)}
-  .c-fis .q{flex:1;width:auto;font-size:18px;padding:10px 12px}
-  .c-fis .eh{left:94px}
-  .c-meta{grid-column:1}
-  .c-act{grid-column:2}
-  .who-chip{max-width:150px;gap:7px;padding:5px 10px}
-  .who{gap:8px}
-  .syncb span{display:none}
-  .syncb{padding:6px 9px;gap:5px}
-  .save{display:none}
-  .who-sw{padding:5px 9px}
+  .pick{scroll-margin-top:68px}
+  .pick-list{width:100%}
+  .card-b{padding:14px 12px}
+  .card-h{padding:12px}
+  .tbl.cards thead{display:none}
+  .tbl.cards,.tbl.cards tbody{display:block}
+  .tbl.cards tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) 108px;grid-template-areas:"bin cat act" "item item qty";gap:6px 8px;align-items:center;padding:10px 12px;border-bottom:1px solid #e8edf3;scroll-margin-top:130px;scroll-margin-bottom:80px}
+  .tbl.cards td{display:block;padding:0;border:0;width:auto;min-width:0;background:none!important}
+  .tbl.cards tr.r-ok{background:#f0faf3}
+  .cards .c-bin{grid-area:bin;font-size:14px}.cards .c-cat{grid-area:cat}
+  .cards .c-item{grid-area:item;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+  .cards td.c-fis{grid-area:qty;align-self:end}.cards .c-fis .q{width:100%;padding:8px 10px}.cards .c-fis .eh{left:8px}
+  .cards .c-edit{grid-area:act;justify-self:end}
+  .cards .c-edit .btn{min-height:30px;padding:3px 10px;font-size:11.5px;color:var(--muted)}
+  #tm-list .tbl.cards tbody tr{grid-template-areas:"bin cat cat" "item item qty" "meta act act"}
+  .cards .c-meta{grid-area:meta}.cards .c-act{grid-area:act;justify-self:end}
+  .mask{align-items:flex-end;padding:24px 0 0}
+  .modal,.modal.sm{max-width:none;border-radius:16px 16px 0 0;max-height:100%;overflow:auto}
+  .m-f{border-radius:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+  .m-f .btn{flex:1}
 }
-.c-edit{width:1%;white-space:nowrap;text-align:right}
-@media (max-width:720px){.tbl tbody tr.hr .c-item{grid-column:1}.tbl tbody tr.hr .c-edit{grid-column:2;grid-row:2;width:auto}}
+@media (max-width:380px){.who-chip{max-width:140px}.nav a{font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -221,8 +297,7 @@ a.kpi:hover{border-color:#94a3b8}
   <div class="brand"><b id="h-title">GRAND SO 2026</b><span id="h-sub">TIGALAPAN MAKASSAR</span></div>
   <nav class="nav" id="nav" aria-label="Menu"></nav>
   <div class="who" id="who"></div>
-  <button class="syncb" id="sync" type="button" aria-label="Sinkron Google Sheets"></button>
-  <span class="save" id="save"><i></i><span id="save-t">Tersimpan</span></span>
+  <button class="stat" id="sync" type="button"><i></i><span></span></button>
 </header>
 <div class="banner" id="banner"></div>
 <main id="view"></main>
@@ -322,9 +397,9 @@ function load() {
   const s = blank(); seedDemo(s); return s;
 }
 let S = load(), rev = 0, saveT = null;
-const setSave = st => { const el = $('#save'); el.className = 'save ' + st; $('#save-t').textContent = st === 'saving' ? 'Menyimpan…' : st === 'fail' ? 'GAGAL menyimpan — backup sekarang' : 'Tersimpan ' + hhmm(nowISO()); };
-function saveNow() { clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); setSave('ok'); } catch (e) { setSave('fail'); } }
-function touch(struct) { if (struct) rev++; scheduleSync(); setSave('saving'); clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
+let saveFail = false;    // penyimpanan di perangkat gagal (memori browser penuh / diblokir)
+function saveNow() { clearTimeout(saveT); saveT = null; const was = saveFail; try { localStorage.setItem(KEY, JSON.stringify(S)); saveFail = false; } catch (e) { saveFail = true; } if (was !== saveFail) paintSync(); }
+function touch(struct) { if (struct) rev++; scheduleSync(); clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
 window.addEventListener('beforeunload', () => { if (saveT) saveNow(); });
 
 let mRev = -1, mVal = null;
@@ -420,17 +495,23 @@ function openExport() {
 
 /* ---------- router & chrome ---------- */
 const view = $('#view'); let ROUTE = 'mulai';
-const UI = { q: '', f: 'all', cat: '', limit: 300, shown: [], onlyFilled: false, hideDemo: false, lastBin: '', catTouched: false };
+const UI = { q: '', f: 'all', cat: '', limit: 300, shown: [], onlyFilled: false, hideDemo: false, lastBin: '' };
 const PAGES = () => ({ mulai: vMulai, hitung: vHitung, temuan: vTemuan, rekap: vRekap, dataset: vDataset });
 const HND = {};
 function on(type, sel, fn) { if (!HND[type]) { HND[type] = []; view.addEventListener(type, e => { for (const [s, f] of HND[type]) { const t = e.target.closest && e.target.closest(s); if (t && view.contains(t)) f(t, e); } }); } HND[type].push([sel, fn]); }
 
 function paintChrome() {
-  const nt = hasSession() ? tmnRows(S.session.tim).length : 0;
-  $('#nav').innerHTML = [['hitung', 'Hitung'], ['temuan', 'Item Temuan'], ['rekap', 'Rekap'], ['dataset', 'Dataset']].map(([k, l]) => `<a href="#/${k}" class="${ROUTE === k ? 'on' : ''}">${l}${k === 'temuan' && nt ? `<span class="nb">${nt}</span>` : ''}</a>`).join('');
-  const s = S.session;
-  $('#who').innerHTML = hasSession() ? `<span class="who-chip"><b>TIM ${s.tim}</b><i></i><span>${esc(s.nama)}</span></span><a class="who-sw" href="#/mulai">Ganti</a>` : `<a class="who-sw pri" href="#/mulai">Pilih Tim &amp; Nama</a>`;
+  const start = ROUTE === 'mulai', at = ROUTE === 'temuan' ? 'hitung' : ROUTE, s = S.session;
+  document.body.classList.toggle('on-mulai', start);       // layar awal: tanpa menu, sampai menekan "Mulai hitung"
+  $('#nav').innerHTML = start ? '' : [['hitung', 'Hitung'], ['rekap', 'Rekap'], ['dataset', 'Dataset']].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
+  $('#who').innerHTML = start ? '' : hasSession() ? `<a class="who-chip" href="#/mulai" title="Ganti Tim atau Nama"><b>TIM ${s.tim}</b><i></i><span>${esc(s.nama)}</span></a><a class="who-sw" href="#/mulai">Ganti</a>` : `<a class="who-sw pri" href="#/mulai">Pilih Tim &amp; Nama</a>`;
 }
+/* Hitung = satu menu, dua bagian: daftar dan item temuan */
+function tabsHTML() {
+  const s = stats(rowsOf(S.session.tim)), a = (k, label, n) => `<a href="#/${k}" class="${ROUTE === k ? 'on' : ''}" role="tab" aria-selected="${ROUTE === k}">${label} <b>${n}</b></a>`;
+  return a('hitung', 'Daftar Hitung', `${fmt(s.filled)}/${fmt(s.n)}`) + a('temuan', 'Item Temuan', fmt(s.tmn));
+}
+const headHTML = () => `<div class="page-h"><h1>TIM ${S.session.tim} <span class="by">· ${esc(S.session.nama)}</span></h1></div><div class="seg" id="tabs" role="tablist">${tabsHTML()}</div>`;
 function paintBanner() {
   $('#banner').innerHTML = S.demo && !UI.hideDemo ? `<div><b>Data contoh.</b><span>Dataset di bawah hanya contoh. Import dataset asli di menu Dataset.</span><span class="sp"></span><button class="btn sm" data-g="clear-demo">Hapus data contoh</button><button class="btn sm" data-g="hide-demo">Sembunyikan</button></div>` : '';
 }
@@ -451,6 +532,10 @@ document.addEventListener('click', async e => {
 function clearAll() { S = blank(); rev++; saveNow(); route(); }
 
 /* ---------- 1. MULAI: pilih Tim & Nama ---------- */
+function timLabel(t) {
+  const st = stats(rowsOf(t));
+  return st.n ? `${fmt(st.n)} baris · ${st.pct}%` : st.tmn ? `${fmt(st.tmn)} item temuan` : syReady() || proxyPending ? 'diambil saat Mulai' : 'belum ada dataset';
+}
 function vMulai() {
   let tim = S.session.tim || null, nama = S.session.nama || '';
   const names = nameList();
@@ -458,14 +543,14 @@ function vMulai() {
     <h1>Mulai hitung</h1><p class="muted">Pilih Tim lalu isi nama Anda. Nama tercatat pada setiap baris yang Anda isi.</p>
     ${syncLine()}
     <div class="step"><span class="n">1</span><b>Pilih Tim</b></div>
-    <div class="tims" id="tims">${Array.from({ length: TIM_MAX }, (_, i) => { const t = i + 1, st = stats(rowsOf(t)); return `<button class="timb ${t === tim ? 'on' : ''}" data-tim="${t}"><b>TIM ${t}</b><small>${st.n ? `${fmt(st.n)} baris · ${st.pct}%` : st.tmn ? `${fmt(st.tmn)} item temuan` : 'belum ada dataset'}</small></button>`; }).join('')}</div>
+    <div class="tims" id="tims">${Array.from({ length: TIM_MAX }, (_, i) => { const t = i + 1; return `<button class="timb ${t === tim ? 'on' : ''}" data-tim="${t}"><b>TIM ${t}</b><small>${timLabel(t)}</small></button>`; }).join('')}</div>
     <div class="hint bad" id="tim-warn" style="min-height:18px;margin-bottom:6px"></div>
     <div class="step"><span class="n">2</span><b>Nama</b></div>
     <input id="nama" list="dl-nama" autocomplete="off" placeholder="Ketik atau pilih nama" value="${esc(nama)}"><datalist id="dl-nama">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="chips" id="chips">${names.slice(0, 12).map(n => `<button type="button" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
     <button class="btn pri big" id="go" disabled>Mulai hitung →</button></div></div>`;
   const go = $('#go'), inp = $('#nama');
-  const upd = () => { nama = inp.value.trim(); go.disabled = !(tim && nama); $('#tim-warn').textContent = tim && !dataRows(tim).length ? `TIM ${tim} belum punya dataset — import dulu di menu Dataset.` : ''; };
+  const upd = () => { nama = inp.value.trim(); go.disabled = !(tim && nama); $('#tim-warn').textContent = tim && !dataRows(tim).length && !syReady() && !proxyPending ? `TIM ${tim} belum punya dataset — import dulu di menu Dataset.` : ''; };
   $('#tims').addEventListener('click', e => { const b = e.target.closest('[data-tim]'); if (!b) return; tim = +b.dataset.tim; $$('.timb').forEach(x => x.classList.toggle('on', x === b)); upd(); if (!nama) inp.focus(); });
   $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; inp.value = b.dataset.n; upd(); });
   inp.addEventListener('input', upd); inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !go.disabled) go.click(); });
@@ -489,20 +574,20 @@ function filtered(list) {
     return true;
   });
 }
-const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><input class="q" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fx ? '= ' + fmt(r.fisik) : ''}</small></td>`;
+const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><input class="q" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fx ? '= ' + fmt(r.fisik) : ''}</small></td>`;
 function rowHTML(r) {
   return `<tr data-id="${r.id}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}<td class="c-edit"><button type="button" class="btn sm" data-act="row-edit" aria-label="Ubah atau hapus baris ${esc(r.item)}">Ubah</button></td></tr>`;
 }
 function paintKpis() {
+  const tabs = $('#tabs'); if (tabs) tabs.innerHTML = tabsHTML();
   const el = $('#kpis'); if (!el) return;
   const s = stats(rowsOf(S.session.tim));
   if (ROUTE === 'temuan') {
-    el.innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Item temuan</div><div class="v">${fmt(s.tmn)}</div><div class="s">TIM ${S.session.tim}</div></div><div class="kpi"><div class="l">Total QTY FISIK</div><div class="v">${fmt(s.tmnQty)}</div><div class="s">pcs temuan</div></div></div>`;
+    el.innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Item temuan</div><div class="v">${fmt(s.tmn)}</div></div><div class="kpi"><div class="l">Total QTY FISIK</div><div class="v">${fmt(s.tmnQty)}<small> pcs</small></div></div></div>`;
   } else {
     el.innerHTML = `<div class="kpis">
       <div class="kpi"><div class="l">Terisi</div><div class="v">${fmt(s.filled)}<small> / ${fmt(s.n)}</small></div><div class="bar ${s.n && s.pct === 100 ? 'ok' : ''}"><i style="width:${s.pct}%"></i></div></div>
-      <div class="kpi ${s.left ? 'k-warn' : 'k-ok'}"><div class="l">Belum diisi</div><div class="v">${fmt(s.left)}</div><div class="s">${s.pct}% selesai</div></div>
-      <a class="kpi" href="#/temuan"><div class="l">Item temuan</div><div class="v">${fmt(s.tmn)}</div><div class="s">${s.tmn ? fmt(s.tmnQty) + ' pcs · ' : ''}buka bagian Item Temuan →</div></a></div>`;
+      <div class="kpi ${s.left ? 'k-warn' : 'k-ok'}"><div class="l">Belum diisi</div><div class="v">${fmt(s.left)}</div><div class="s">${s.pct}% selesai</div></div></div>`;
   }
 }
 let kpiRaf = 0; const scheduleKpi = () => { if (!kpiRaf) kpiRaf = requestAnimationFrame(() => { kpiRaf = 0; paintKpis(); }); };
@@ -517,20 +602,20 @@ function vHitung() {
   const tim = S.session.tim, list = dataRows(tim), cats = [...new Set(list.map(r => r.cat).filter(Boolean))].sort();
   if (UI.cat && !cats.includes(UI.cat)) UI.cat = '';
   if (!['all', 'belum', 'isi'].includes(UI.f)) UI.f = 'all';
-  view.innerHTML = `<div class="page-h"><div><h1>TIM ${tim} <span class="by">· ${esc(S.session.nama)}</span></h1><div class="muted">Isi <b>QTY FISIK</b> tiap baris. Enter = ke baris berikutnya. Boleh pakai rumus, mis. <span class="mono">13*10+8</span>. Barang yang tidak ada di daftar → menu <a href="#/temuan">Item Temuan</a>.</div></div></div>
+  view.innerHTML = `${headHTML()}
+  <div class="muted lead">Isi <b>QTY FISIK</b> tiap baris. Boleh pakai rumus, mis. <span class="mono">13*10+8</span>. Barang yang tidak ada di daftar → <a href="#/temuan">Item Temuan</a>.</div>
   <div id="kpis"></div>
-  ${list.length ? '' : `<div class="card"><div class="empty"><b>Dataset TIM ${tim} belum ada</b>Isi tab TIM ${tim} di Google Sheet lalu sinkron, atau tambah baris di sini.<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" class="btn pri" data-act="row-add">+ Tambah baris</button><button type="button" class="btn" data-sy-run="sync">Ambil dari Sheet</button><a class="btn" href="#/temuan">Isi Item Temuan</a></div></div></div>`}
+  ${list.length ? '' : `<div class="card"><div class="empty"><b>Dataset TIM ${tim} belum ada</b>Isi tab TIM ${tim} di Google Sheet lalu ambil ulang, atau tambah baris di sini.<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" class="btn pri" data-act="row-add">+ Tambah baris</button><button type="button" class="btn" data-sy-run="sync">Ambil dari Sheet</button></div></div></div>`}
+  ${list.length ? `<div class="find"><input class="search" id="q" type="search" placeholder="Cari BIN, ITEM, atau CATEGORY…" value="${esc(UI.q)}"></div>` : ''}
   <div class="toolbar" ${list.length ? '' : 'hidden'}>
-    <input class="search" id="q" type="search" placeholder="Cari BIN, ITEM, atau CATEGORY…" value="${esc(UI.q)}">
     <select id="f" aria-label="Filter"><option value="all">Semua baris</option><option value="belum">Belum diisi</option><option value="isi">Sudah diisi</option></select>
     <select id="cat" aria-label="Kategori"><option value="">Semua kategori</option>${cats.map(c => `<option ${UI.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     <span class="sp"></span>
-    <button class="btn pri" data-sy-run="sync" data-sy-main>Sinkron Sheet</button>
     <label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label>
     <button class="btn" data-act="row-add">+ Tambah baris</button>
     <button class="btn" data-act="export">Salin / Export</button></div>
-  <div class="card" ${list.length ? '' : 'hidden'}><table class="tbl"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th><th></th></tr></thead><tbody id="tb"></tbody></table><div class="tfoot" id="tfoot"></div></div>`;
-  $('#f').value = UI.f; paintKpis(); if (list.length) renderTable();
+  <div class="card" ${list.length ? '' : 'hidden'}><table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th><th></th></tr></thead><tbody id="tb"></tbody></table><div class="tfoot" id="tfoot"></div></div>`;
+  if ($('#f')) $('#f').value = UI.f; paintKpis(); if (list.length) renderTable();
 }
 
 /* input QTY FISIK — dipakai di tabel Hitung dan daftar Item Temuan */
@@ -581,7 +666,7 @@ on('click', '[data-act]', async (b) => {
     else if (await confirmBox({ title: 'Hapus item temuan?', msg: `<b>${esc(r.item)}</b> di BIN <b>${esc(r.bin)}</b> (${fmt(r.fisik)} pcs) akan dihapus.`, okText: 'Hapus', danger: true })) {
       if (manualRow(r)) { const salah = await rowOp('hapus', r.tim, r); if (salah) return toast(salah, 'err'); }
       else { if (r.sent) S.tomb.push({ tim: r.tim, id: r.id }); S.rows.splice(S.rows.indexOf(r), 1); touch(true); }
-      renderTmList(); paintKpis(); paintChrome(); toast('Item temuan dihapus');
+      renderTmList(); paintKpis(); toast('Item temuan dihapus');
     }
   }
 });
@@ -599,53 +684,130 @@ function renderTmList() {
   const box = $('#tm-list'); if (!box) return;
   const list = tmnRows(S.session.tim).reverse();   // terbaru di atas
   box.innerHTML = list.length
-    ? `<table class="tbl"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th><th>Dicatat</th><th></th></tr></thead><tbody>${list.map(tmRowHTML).join('')}</tbody></table>`
-    : `<div class="empty"><b>Belum ada item temuan</b>Isi formulir di atas bila menemukan barang yang tidak ada di daftar Hitung.</div>`;
-  const c = $('#tm-count'); if (c) c.textContent = list.length;
+    ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th><th>Dicatat</th><th></th></tr></thead><tbody>${list.map(tmRowHTML).join('')}</tbody></table>`
+    : `<div class="empty"><b>Belum ada item temuan</b>Isi formulir di atas bila menemukan barang yang tidak ada di Daftar Hitung.</div>`;
+  const c = $('#tm-sum'); if (c) c.textContent = list.length ? `${fmt(list.length)} item · ${fmt(list.reduce((a, r) => a + (r.fisik || 0), 0))} pcs` : '';
 }
+
+/* ---------- daftar nama item (Item Library): nama item temuan dipilih, tidak diketik bebas ---------- */
+const ITEMS_KEY = 'grandso2026.items.v1';
+let LIB = null, libErr = '';
+const searchKey = s => normT(s).replace(/[-_/.,()+]+/g, ' ').replace(/\s+/g, ' ').trim();
+const makeLib = pairs => ({ map: new Map(pairs), list: pairs.map(([n, cat]) => ({ n, cat, k: ` ${searchKey(n)} ` })) });
+const unpackLib = j => makeLib(j.items.map(([n, c]) => [n, j.cats[c]]));
+try { const j = JSON.parse(localStorage.getItem(ITEMS_KEY)); if (j && j.items && j.items.length) LIB = unpackLib(j); } catch (e) { }
+async function loadItems() {
+  try {
+    const j = await api('items', {}, 60000);
+    LIB = unpackLib(j); libErr = '';
+    try { localStorage.setItem(ITEMS_KEY, JSON.stringify({ items: j.items, cats: j.cats })); } catch (e) { }   // tetap bisa dipakai saat sinyal hilang
+  } catch (e) { libErr = e.message; }
+  for (const b of $$('.pick')) b.dispatchEvent(new Event('lib'));
+}
+function itemSource() {
+  if (LIB) return LIB;
+  if (PROXY || proxyPending) return null;
+  // tanpa server (file dibuka langsung): pakai nama yang ada di dataset
+  return makeLib([...new Map(S.rows.filter(r => !isTmn(r)).map(r => [r.item, r.cat]))].sort((a, b) => a[0].localeCompare(b[0])));
+}
+function findItems(src, q) {
+  const toks = searchKey(q).split(' ').filter(Boolean), out = [];
+  if (!toks.length) return out;
+  for (const it of src.list) {
+    let score = 0;
+    for (const t of toks) {
+      const s = it.k.includes(` ${t} `) ? 3 : t.length < 2 ? 0 : it.k.includes(` ${t}`) ? 2 : it.k.includes(t) ? 1 : 0;
+      if (!s) { score = 0; break; }
+      score += s;
+    }
+    if (score) out.push([score, it]);
+  }
+  return out.sort((a, b) => b[0] - a[0]).map(x => x[1]);     // yang katanya persis (mis. XL, bukan 2XL) di atas
+}
+const pickerHTML = (value = '') => `<div class="fld pick"><span>ITEM *</span><input name="item" class="pick-in" role="combobox" aria-expanded="false" aria-label="ITEM" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" placeholder="Cari nama item, mis. hitam 30s xl" value="${esc(value)}"><div class="pick-list" role="listbox" hidden></div><small class="pick-msg"></small></div>`;
+/* catEl terisi otomatis mengikuti nama; keep = {item, cat} lama yang boleh dipertahankan saat mengubah */
+function attachPicker(box, catEl, onDone, keep) {
+  const inp = $('.pick-in', box), list = $('.pick-list', box), msg = $('.pick-msg', box);
+  let found = [], cur = 0;
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const sync = () => {
+    const src = itemSource(), v = normT(inp.value), known = src && src.map.has(v);
+    catEl.value = known ? src.map.get(v) : keep && v === keep.item ? keep.cat : '';
+    box.classList.toggle('picked', !!known);
+    msg.innerHTML = src ? '' : libErr ? `Daftar item gagal dimuat: ${esc(libErr)} <button type="button" class="btn sm">Muat ulang</button>` : 'Memuat daftar item…';
+  };
+  const paint = () => {
+    const src = itemSource(); sync();
+    if (!src || !inp.value.trim() || src.map.has(normT(inp.value))) return close();
+    found = findItems(src, inp.value); cur = 0;
+    list.innerHTML = found.length
+      ? found.slice(0, 40).map((it, i) => `<button type="button" role="option" tabindex="-1" data-i="${i}" class="${i ? '' : 'on'}"><b>${esc(it.n)}</b><small>${esc(it.cat)}</small></button>`).join('') + (found.length > 40 ? `<div class="pick-more">${fmt(found.length - 40)} lagi. Ketik lebih lengkap.</div>` : '')
+      : '<div class="pick-more">Tidak ada di daftar item. Periksa ejaan atau coba kata lain.</div>';
+    list.hidden = false; list.scrollTop = 0; inp.setAttribute('aria-expanded', 'true');
+  };
+  const pick = i => { const it = found[i]; if (!it) return; inp.value = it.n; sync(); close(); onDone(); };
+  inp.addEventListener('input', paint);
+  inp.addEventListener('focus', () => { if (matchMedia('(max-width:720px)').matches) setTimeout(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250); if (inp.value) paint(); });
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (list.hidden) return paint();
+      const opts = $$('[data-i]', list); if (!opts.length) return;
+      cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle('on', i === cur)); opts[cur].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      if (!list.hidden && found.length) pick(cur); else if (box.classList.contains('picked')) onDone();
+    } else if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); close(); }
+  });
+  list.addEventListener('mousedown', e => e.preventDefault());      // kursor tetap di kotak cari
+  list.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
+  msg.addEventListener('click', e => { if (e.target.closest('button')) { libErr = ''; sync(); loadItems(); } });
+  box.addEventListener('lib', () => (document.activeElement === inp ? paint() : sync()));
+  sync();
+}
+/* '' bila nama sah, selain itu pesan kesalahan */
+function itemError(item, keep) {
+  if (!item) return 'ITEM wajib dipilih dari daftar';
+  if (keep && item === keep.item) return '';
+  const src = itemSource();
+  if (!src) return 'Daftar item belum termuat, tunggu sebentar';
+  return src.map.has(item) ? '' : 'Nama item harus dipilih dari daftar (tidak bisa diketik bebas)';
+}
+
 function vTemuan() {
   const tim = S.session.tim, k = knownLists();
-  view.innerHTML = `<div class="page-h"><div><h1>Item Temuan <span class="by">· TIM ${tim} · ${esc(S.session.nama)}</span></h1><div class="muted">Barang yang ada di rak tetapi <b>tidak ada</b> di daftar Hitung. Isi BIN, ITEM, CATEGORY, dan QTY FISIK. Tercatat dengan status <b>${ST_TMN}</b>.</div></div></div>
-  <div id="kpis"></div>
-  <div class="card"><div class="card-h"><h3>Tambah item temuan</h3></div><div class="card-b">
+  view.innerHTML = `${headHTML()}
+  <div class="muted lead">Barang yang ada di rak tetapi <b>tidak ada</b> di Daftar Hitung. Tercatat dengan status <b>${ST_TMN}</b>.</div>
+  <div class="card"><div class="card-b">
     <form class="tf" id="tf" novalidate autocomplete="off" onsubmit="return false">
-      <label class="fld"><span>BIN *</span><input name="bin" class="mono" list="dl-bin" placeholder="mis. A1.1" value="${esc(UI.lastBin)}"></label>
-      <label class="fld"><span>ITEM *</span><input name="item" list="dl-item" placeholder="ketik / pilih nama item"></label>
-      <label class="fld"><span>CATEGORY *</span><input name="cat" list="dl-cat" placeholder="pilih / ketik kategori"></label>
-      <label class="fld"><span>QTY FISIK * <small id="tf-h"></small></span><input name="qty" class="mono" inputmode="${S.keypad ? 'numeric' : 'text'}" placeholder="mis. 5*12+3"></label>
+      <label class="fld"><span>BIN *</span><input name="bin" class="mono" list="dl-bin" autocapitalize="characters" enterkeyhint="next" placeholder="mis. A1.1" value="${esc(UI.lastBin)}"></label>
+      ${pickerHTML()}
+      <label class="fld"><span>CATEGORY</span><input name="cat" class="auto" readonly tabindex="-1" placeholder="otomatis dari nama item"></label>
+      <label class="fld"><span>QTY FISIK * <small id="tf-h"></small></span><input name="qty" class="mono" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="done" placeholder="mis. 5*12+3"></label>
       <button type="button" class="btn pri" id="tf-add">+ Tambah</button>
     </form>
     <div class="hint bad" id="tf-err" style="min-height:18px;margin-top:8px"></div>
-    <datalist id="dl-bin">${k.bins.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
-    <datalist id="dl-item">${[...k.items.keys()].map(b => `<option value="${esc(b)}">`).join('')}</datalist>
-    <datalist id="dl-cat">${k.cats.map(b => `<option value="${esc(b)}">`).join('')}</datalist></div></div>
-  <div class="card" style="margin-top:16px"><div class="card-h"><h3>Item temuan TIM ${tim} <span class="chip info" id="tm-count">0</span></h3><div class="r"><button class="btn pri" data-sy-run="sync" data-sy-main>Sinkron Sheet</button><label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label><button class="btn" data-act="export">Salin / Export</button></div></div><div id="tm-list"></div></div>`;
-  UI.catTouched = false; paintKpis(); renderTmList();
-  const bin = $('#tf [name=bin]'); setTimeout(() => (bin.value ? $('#tf [name=item]') : bin).focus(), 40);
+    <datalist id="dl-bin">${k.bins.map(b => `<option value="${esc(b)}">`).join('')}</datalist></div></div>
+  <div class="card" style="margin-top:16px"><div class="card-h"><h3>Item temuan TIM ${tim}</h3><span class="sub" id="tm-sum"></span><div class="r"><label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label><button class="btn sm" data-act="export">Salin / Export</button></div></div><div id="tm-list"></div></div>`;
+  attachPicker($('#tf .pick'), tfEl('cat'), () => tfEl('qty').focus());
+  renderTmList();
+  if (matchMedia('(pointer:fine)').matches) { const bin = tfEl('bin'); setTimeout(() => (bin.value ? tfEl('item') : bin).focus(), 40); }   // di HP jangan langsung memunculkan keyboard
 }
 const tfEl = n => $(`#tf [name="${n}"]`);
 on('input', '#tf [name=bin]', t => { t.value = t.value.toUpperCase(); });
-on('input', '#tf [name=item]', t => {
-  t.value = t.value.toUpperCase();
-  if (!UI.catTouched) { const c = knownLists().items.get(normT(t.value)); if (c) tfEl('cat').value = c; }
-});
-on('input', '#tf [name=cat]', t => { t.value = t.value.toUpperCase(); UI.catTouched = t.value !== ''; });
 on('input', '#tf [name=qty]', t => { const ev = evalExpr(t.value), h = $('#tf-h'); h.textContent = !ev.ok ? ev.err : ev.isExpr ? '= ' + fmt(ev.val) : ''; h.style.color = ev.ok ? '' : 'var(--bad)'; });
 on('keydown', '#tf input', (t, e) => {
   if (e.key !== 'Enter') return; e.preventDefault();
-  const n = t.name;
-  if (n === 'bin') tfEl('item').focus();
-  else if (n === 'item') (tfEl('cat').value ? tfEl('qty') : tfEl('cat')).focus();
-  else if (n === 'cat') tfEl('qty').focus();
-  else addTemuan();
+  if (t.name === 'bin') tfEl('item').focus(); else addTemuan();
 });
 on('click', '#tf-add', () => addTemuan());
 async function addTemuan() {
   const tim = S.session.tim, err = $('#tf-err'); err.textContent = '';
   const bin = normT(tfEl('bin').value), item = normT(tfEl('item').value), cat = normT(tfEl('cat').value), ev = evalExpr(tfEl('qty').value);
   const bad = (msg, n) => { err.textContent = msg; tfEl(n).focus(); return false; };
-  if (!bin) return bad('BIN wajib diisi', 'bin'); if (!item) return bad('ITEM wajib diisi', 'item');
-  if (!cat) return bad('CATEGORY wajib diisi — pilih dari daftar atau ketik', 'cat');
+  if (!bin) return bad('BIN wajib diisi', 'bin');
+  const salahItem = itemError(item); if (salahItem) return bad(salahItem, 'item');
   if (!ev.ok) return bad(ev.err, 'qty'); if (ev.empty) return bad('QTY FISIK wajib diisi', 'qty');
   const fx = ev.isExpr ? tfEl('qty').value.trim() : '';
   if (dataRows(tim).some(r => r.bin === bin && r.item === item) && !(await confirmBox({ title: 'Item ini sudah ada di daftar Hitung', msg: `<b>${esc(item)}</b> di BIN <b>${esc(bin)}</b> sudah ada di daftar Hitung TIM ${tim}. Biasanya cukup isi QTY FISIK di menu Hitung. Tetap catat sebagai item temuan?`, okText: 'Tetap catat sebagai temuan' }))) return false;
@@ -653,8 +815,8 @@ async function addTemuan() {
   let at = -1; for (let i = S.rows.length - 1; i >= 0; i--) if (S.rows[i].tim === tim) { at = i; break; }
   S.rows.splice(at + 1, 0, r); UI.lastBin = bin; touch(true);
   if (ROUTE !== 'temuan') return true;
-  tfEl('item').value = ''; tfEl('cat').value = ''; tfEl('qty').value = ''; $('#tf-h').textContent = ''; UI.catTouched = false;
-  renderTmList(); paintKpis(); paintChrome(); tfEl('item').focus();
+  tfEl('item').value = ''; tfEl('cat').value = ''; tfEl('qty').value = ''; $('#tf-h').textContent = ''; $('#tf .pick').classList.remove('picked');
+  renderTmList(); paintKpis(); tfEl('item').focus();
   const tr = $(`#tm-list tr[data-id="${r.id}"]`); if (tr) tr.classList.add('flash');
   toast(`${item} dicatat (${fmt(ev.val)} pcs)`); return true;
 }
@@ -663,19 +825,21 @@ function openTemuanEdit(row) {
     title: 'Ubah item temuan',
     body: `<form id="te" novalidate autocomplete="off" onsubmit="return false">
       <label class="fld"><span>BIN *</span><input name="bin" class="mono" list="dl-bin" value="${esc(row.bin)}"></label>
-      <label class="fld"><span>ITEM *</span><input name="item" list="dl-item" value="${esc(row.item)}"></label>
-      <label class="fld"><span>CATEGORY *</span><input name="cat" list="dl-cat" value="${esc(row.cat)}"></label>
+      ${pickerHTML(row.item)}
+      <label class="fld"><span>CATEGORY</span><input name="cat" class="auto" readonly tabindex="-1" value="${esc(row.cat)}"></label>
       <label class="fld"><span>QTY FISIK * <small id="te-h"></small></span><input name="qty" class="mono" value="${esc(row.fx || row.fisik)}"></label>
       <div class="hint bad" id="te-err" style="min-height:18px"></div></form>`,
     foot: `<button class="btn" data-close>Batal</button><button class="btn pri" id="te-ok">Simpan</button>`
   });
-  const f = $('#te', m.root), g = n => f.querySelector(`[name="${n}"]`), err = $('#te-err', m.root);
-  for (const n of ['bin', 'item', 'cat']) g(n).addEventListener('input', () => { g(n).value = g(n).value.toUpperCase(); });
+  const f = $('#te', m.root), g = n => f.querySelector(`[name="${n}"]`), err = $('#te-err', m.root), lama = { item: row.item, cat: row.cat };
+  attachPicker($('.pick', f), g('cat'), () => g('qty').focus(), lama);
+  g('bin').addEventListener('input', () => { g('bin').value = g('bin').value.toUpperCase(); });
   g('qty').addEventListener('input', () => { const ev = evalExpr(g('qty').value), h = $('#te-h', m.root); h.textContent = !ev.ok ? ev.err : ev.isExpr ? '= ' + fmt(ev.val) : ''; });
   const save = async () => {
     const bin = normT(g('bin').value), item = normT(g('item').value), cat = normT(g('cat').value), ev = evalExpr(g('qty').value);
     const bad = (msg, n) => { err.textContent = msg; g(n).focus(); };
-    if (!bin) return bad('BIN wajib diisi', 'bin'); if (!item) return bad('ITEM wajib diisi', 'item'); if (!cat) return bad('CATEGORY wajib diisi', 'cat');
+    if (!bin) return bad('BIN wajib diisi', 'bin');
+    const salahItem = itemError(item, lama); if (salahItem) return bad(salahItem, 'item');
     if (!ev.ok) return bad(ev.err, 'qty'); if (ev.empty) return bad('QTY FISIK wajib diisi', 'qty');
     if (manualRow(row)) { const salah = await rowOp('ubah', row.tim, row, { bin, item, cat, fisik: ev.val }); if (salah) { err.textContent = salah; return; } }
     else { Object.assign(row, { bin, item, cat, fisik: ev.val, fx: ev.isExpr ? g('qty').value.trim() : '', nama: S.session.nama, ts: nowISO() }); markDirty(row); touch(true); }
@@ -683,7 +847,7 @@ function openTemuanEdit(row) {
     const tr = $(`#tm-list tr[data-id="${row.id}"]`); if (tr) tr.classList.add('flash');
   };
   f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-  $('#te-ok', m.root).onclick = save; setTimeout(() => g('item').focus(), 40);
+  $('#te-ok', m.root).onclick = save; setTimeout(() => g('qty').focus(), 40);
 }
 
 /* ---------- 4. REKAP ---------- */
@@ -766,7 +930,7 @@ function vDataset() {
     <label class="fld"><span>Tempel data <small>(baris pertama = judul kolom: BIN, ITEM, CATEGORY, QTY SISTEM)</small></span><textarea id="imp-x" rows="7" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></label>
     <div class="form-row" style="align-items:center"><input type="file" id="imp-f" accept=".csv,.tsv,.txt,text/csv,text/plain" style="flex:1 1 220px"><button class="btn pri" id="imp-go" disabled>Import</button></div>
     <div class="prev" id="imp-p"></div></div></div>
-  <div class="card"><div class="card-h"><h3>Google Sheets</h3><span class="sub">dataset bisa ditarik langsung dari tab TIM, tanpa tempel manual</span></div><div class="card-b"><div class="acts"><button class="btn pri" data-sy-run="pullall">Tarik semua TIM dari Sheet</button><button class="btn" data-sy-run="push">Kirim yang belum terkirim</button><button class="btn" data-sy-open>Pengaturan sambungan</button></div></div></div>
+  <div class="card"><div class="card-h"><h3>Google Sheets</h3><span class="sub">dataset bisa ditarik langsung dari tab TIM, tanpa tempel manual</span></div><div class="card-b"><div class="acts"><button class="btn pri" data-sy-run="pullall">Tarik semua TIM dari Sheet</button><button class="btn" data-sy-open>Pengaturan sambungan</button></div></div></div>
   <div class="card"><div class="card-h"><h3>Dataset per Tim</h3></div><div class="scroll"><table class="tbl"><thead><tr><th>TIM</th><th class="num">Baris</th><th class="num">Terisi</th><th class="num">Item temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>
   <div class="grid2" style="margin-top:0">
     <div class="card"><div class="card-h"><h3>Daftar nama petugas</h3></div><div class="card-b">
@@ -865,20 +1029,21 @@ function loadSync() {
   try { const j = JSON.parse(localStorage.getItem(SYNC_KEY)); if (j && typeof j === 'object') { if (typeof j.url === 'string' && j.url.trim()) d.url = j.url.trim(); d.token = String(j.token || ''); if (typeof j.auto === 'boolean') d.auto = j.auto; d.last = j.last || null; } } catch (e) { }
   return d;
 }
-let SY = loadSync(), syBusy = false, syState = 'idle', syErr = '', syMsg = '', syModal = null, syTimer = 0;
+let SY = loadSync(), syBusy = false, syState = 'idle', syErr = '', syMsg = '', syModal = null, syTimer = 0, lastPull = 0;
 function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) { } }
 const PROXY_PATH = 'api/sheet';
 let scriptOld = false;
 let PROXY = null, proxyPending = /^https?:$/.test(location.protocol), autoT = 0;   // PROXY terisi bila dibuka dari Vercel
 const syReady = () => PROXY ? !!PROXY.ready : !!(SY.url && SY.token);
-const autoOn = () => SY.auto ?? !!PROXY;
 async function detectProxy() {
   if (!proxyPending) return;
   try { const j = await (await fetch(PROXY_PATH, { cache: 'no-store' })).json(); if (j && j.proxy) PROXY = j; } catch (e) { }
   proxyPending = false; refreshSyncLine(); paintSync();
   if (PROXY && syReady()) {
+    loadItems();                                                             // daftar nama item untuk Item Temuan
     await checkLink(); refreshSyncLine(); paintSync();                       // pastikan token di Vercel cocok
-    if (syState !== 'fail' && hasSession()) runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
+    if (syState !== 'fail' && hasSession()) await runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
+    queueAuto(100);                                                          // kirim isian yang tertinggal dari sesi lalu
   }
 }
 async function checkLink() {
@@ -890,8 +1055,14 @@ async function checkLink() {
     syState = 'idle'; syErr = ''; return '';
   } catch (e) { syState = 'fail'; syErr = e.message; return e.message; }
 }
-function autoPush() { if (autoOn() && syReady() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }
-function queueAuto() { if (!autoOn() || !syReady()) return; clearTimeout(autoT); autoT = setTimeout(autoPush, 6000); }
+/* Kirim langsung ke Sheet: begitu selesai mengisi (Enter / pindah kotak), atau 2 detik setelah berhenti mengetik */
+function autoPush() { if (syReady() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }
+function queueAuto(ms) {
+  if (!syReady()) return;
+  const typing = document.activeElement && document.activeElement.classList.contains('q');
+  clearTimeout(autoT); autoT = setTimeout(autoPush, ms ?? (typing ? 2000 : 300));
+}
+const waitIdle = async () => { for (let i = 0; syBusy && i < 600; i++) await new Promise(r => setTimeout(r, 200)); };
 const manualRow = r => String(r.id).startsWith('sheet-');   // item temuan yang diketik langsung di sheet: hanya dibaca
 
 function needsSend(r) {
@@ -906,14 +1077,21 @@ function pendingInfo() {
 }
 
 function scheduleSync() { queueAuto(); if (!syTimer) syTimer = setTimeout(() => { syTimer = 0; paintSync(); }, 60); }
+/* satu penanda status di header: tersimpan / mengirim / gagal. Diketuk = rincian sambungan */
 function paintSync() {
   const b = $('#sync'); if (!b) return;
   const p = pendingInfo(), ready = syReady();
-  const st = !ready ? 'off' : syBusy ? 'busy' : syState === 'fail' ? 'fail' : p.total ? 'pend' : p.err ? 'warn' : 'ok';
-  b.className = 'syncb ' + st;
-  b.innerHTML = `<i></i><span>${{ off: !PROXY ? 'Sheet: atur' : 'Sheet: belum siap', busy: 'Menyinkron…', fail: 'Gagal', pend: 'Belum terkirim', warn: 'Perlu dicek', ok: 'Sheet' }[st]}</span>${ready && (p.total || p.err) ? `<b>${p.total || p.err}</b>` : ''}`;
-  b.title = st === 'fail' ? syErr : st === 'warn' ? `${p.err} baris tidak diterima Sheet` : ready ? (p.total ? `${p.total} perubahan belum terkirim ke Google Sheet` : 'Sinkron Google Sheets') : 'Google Sheets belum diatur';
-  for (const x of $$('[data-sy-main]')) { x.textContent = !ready ? 'Sambungkan Google Sheets' : syBusy ? 'Menyinkron…' : p.total ? `Sinkron ke Sheet (${p.total})` : 'Sinkron Sheet'; x.disabled = syBusy; }
+  let st, text;
+  if (saveFail) [st, text] = ['fail', 'GAGAL menyimpan, backup sekarang'];
+  else if (!ready) [st, text] = proxyPending ? ['busy', 'Menyambung…'] : ['off', 'Belum tersambung ke Sheet'];
+  else if (syState === 'fail') [st, text] = ['fail', p.total ? `${fmt(p.total)} belum terkirim` : 'Sheet tidak terjangkau'];
+  else if (p.total) [st, text] = ['busy', 'Mengirim ke Sheet…'];
+  else if (syBusy) [st, text] = ['busy', 'Memuat dari Sheet…'];
+  else if (p.err) [st, text] = ['warn', `${fmt(p.err)} ditolak Sheet`];
+  else [st, text] = ['ok', 'Tersimpan di Sheet'];
+  b.className = 'stat ' + st;
+  $('span', b).textContent = text;
+  b.title = st === 'fail' ? (syErr || text) : text;
   if (syModal) paintSyTop();
 }
 
@@ -1046,7 +1224,7 @@ async function doPull(tims) {
       if (!(await confirmBox({ title: 'Ganti data contoh?', msg: 'Data contoh akan dihapus dan diganti dengan dataset dari Google Sheet.', okText: 'Lanjut tarik' }))) { const e = new Error('Dibatalkan'); e.cancel = true; throw e; }
       S.demo = false; S.rows = []; S.petugas = []; S.tomb = [];
     }
-    mergeTim(tim, res.rows, sum); sum.done++; touch(true);
+    mergeTim(tim, res.rows, sum); sum.done++; lastPull = Date.now(); touch(true);
   }
   if (sum.done && !S.petugas.length) { try { const p = await api('petugas', {}, 30000); if (p.petugas.length) { S.petugas = p.petugas; touch(true); } } catch (e) { } }
   const t = [];
@@ -1064,7 +1242,7 @@ async function doPull(tims) {
 
 /* --- pengendali --- */
 async function runSync(kind, { silent = false, keep = false } = {}) {
-  if (syBusy) return;
+  if (syBusy) { if (kind === 'push') return; await waitIdle(); if (syBusy) return; }   // kiriman susulan diantrekan setelah yang berjalan selesai
   if (!syReady()) { if (!silent) openSync(); return; }
   syBusy = true; syState = 'idle'; syErr = ''; syMsg = 'Menghubungi Google…'; paintSync();
   const parts = []; let bad = 0, conflictCount = 0, conflicts = [], warn = '', pulled = false;
@@ -1088,6 +1266,7 @@ async function runSync(kind, { silent = false, keep = false } = {}) {
     syBusy = false; syMsg = ''; refreshSyncLine();
     if (pulled && ROUTE !== 'mulai') redraw(keep); else if (ROUTE !== 'mulai') paintKpis();
     paintSync();
+    if (pendingInfo().total) queueAuto(syState === 'fail' || warn ? 8000 : 200);   // ada yang diisi selagi mengirim, atau perlu dicoba lagi
   }
 }
 
@@ -1112,7 +1291,7 @@ async function rowOp(op, tim, row, baru) {     // '' = berhasil, selain itu pesa
     if (location.protocol !== 'file:') return 'Belum tersambung ke Google Sheets. Muat ulang halaman saat internet aktif.';
     localRowOp(op, tim, row, baru); return '';
   }
-  if (syBusy) return 'Masih menyinkron, coba lagi sebentar.';
+  await waitIdle(); if (syBusy) return 'Masih menyinkron, coba lagi sebentar.';
   syBusy = true; syMsg = 'Menyimpan ke Sheet…'; paintSync();
   try {
     await doPush(false);       // isian yang tertunda dikirim dulu, selagi barisnya masih sama
@@ -1125,7 +1304,7 @@ async function rowOp(op, tim, row, baru) {     // '' = berhasil, selain itu pesa
   } catch (e) {
     if (op === 'hapus' && /tidak ditemukan di Sheet/.test(e.message)) { localRowOp(op, tim, row, baru); return ''; }   // sudah tidak ada di Sheet
     return /Aksi tidak dikenal/.test(e.message) ? 'Script di Google masih versi lama. Tempel script versi 1.2, lalu deploy Versi baru.' : e.message;
-  } finally { syBusy = false; syMsg = ''; paintSync(); }
+  } finally { syBusy = false; syMsg = ''; paintSync(); queueAuto(200); }
 }
 function openRow(row) {
   const tim = S.session.tim, k = knownLists(), baru = !row;
@@ -1215,7 +1394,7 @@ function openSync() {
         ${PROXY ? `${PROXY.ready ? '' : `<div class="hint bad" style="margin-bottom:8px">Belum lengkap di Vercel: ${esc((PROXY.missing || []).join(', '))}. Isi di Settings → Environment Variables, lalu Redeploy.</div>`}
         ` : `<label class="fld"><span>Alamat web app (URL /exec)</span><input id="sy-url" placeholder="https://script.google.com/macros/s/…/exec" class="mono" style="font-size:12px" value="${esc(SY.url)}" autocomplete="off" spellcheck="false"></label>
         <label class="fld"><span>Token <small>(sama dengan CFG.TOKEN di Apps Script)</small></span><div style="display:flex;gap:6px"><input id="sy-tok" type="password" style="flex:1" value="${esc(SY.token)}" autocomplete="off" spellcheck="false"><button class="btn" type="button" data-sy="eye">Lihat</button></div></label>`}
-        <label class="kp" style="margin-bottom:12px"><input type="checkbox" id="sy-auto" ${autoOn() ? 'checked' : ''}> Kirim otomatis ke Sheet beberapa detik setelah mengisi</label>
+        <div class="hint" style="margin-bottom:12px">Setiap isian langsung dikirim ke Sheet.</div>
         <div class="acts"><button class="btn pri" data-sy="save">Simpan &amp; tes koneksi</button>${PROXY ? '' : '<button class="btn" data-sy="forget">Hapus token dari perangkat ini</button>'}</div>
         <div id="sy-test" class="hint" style="margin-top:10px"></div></div></details>`,
     foot: '<button class="btn" data-close>Tutup</button>',
@@ -1228,11 +1407,11 @@ function openSync() {
     const a = b.dataset.sy, tok = $('#sy-tok', m.root);
     if (a === 'eye') { tok.type = tok.type === 'password' ? 'text' : 'password'; b.textContent = tok.type === 'password' ? 'Lihat' : 'Sembunyikan'; }
     else if (a === 'save' && PROXY) {
-      SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
-      testConn();
+      syState = 'idle'; syErr = ''; paintSync();
+      testConn(); queueAuto(100);
     }
     else if (a === 'save') {
-      SY.url = $('#sy-url', m.root).value.trim() || DEFAULT_URL; SY.token = tok.value.trim(); SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
+      SY.url = $('#sy-url', m.root).value.trim() || DEFAULT_URL; SY.token = tok.value.trim(); saveSync(); syState = 'idle'; syErr = ''; paintSync();
       if (!SY.token) { const o = $('#sy-test', m.root); o.className = 'hint bad'; o.textContent = 'Isi token dulu.'; return; }
       testConn();
     }
@@ -1248,15 +1427,21 @@ function syncLineHTML() {
   return '<span class="chip warn">Google Sheets belum diatur</span> <button type="button" class="btn sm" data-sy-open>Atur sambungan</button>';
 }
 const syncLine = () => `<div id="sy-line" style="margin:-12px 0 20px">${syncLineHTML()}</div>`;
-function refreshSyncLine() { const el = $('#sy-line'); if (el) el.innerHTML = syncLineHTML(); }
+function refreshSyncLine() { const el = $('#sy-line'); if (el) el.innerHTML = syncLineHTML(); for (const b of $$('.timb')) $('small', b).textContent = timLabel(+b.dataset.tim); }
 on('click', '[data-sy-open]', () => openSync());
 on('click', '[data-sy-run]', b => { if (!syReady()) return openSync(); runSync(b.dataset.syRun); });
 $('#sync').addEventListener('click', openSync);
-setInterval(autoPush, 60000);   // percobaan ulang bila kiriman sebelumnya gagal
-detectProxy();
+setInterval(autoPush, 15000);   // percobaan ulang bila kiriman sebelumnya gagal
+window.addEventListener('online', () => queueAuto(200));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { if (saveT) saveNow(); autoPush(); }   // pindah aplikasi / kunci layar: kirim sekarang
+  else if (PROXY && syReady() && hasSession() && !syBusy && Date.now() - lastPull > 60000) runSync('pull', { silent: true, keep: true });
+});
+on('change', '.q', () => queueAuto(150));
 
 /* ---------- boot ---------- */
-setSave('ok'); route();
+try { history.replaceState(null, '', '#/mulai'); } catch (e) { }   // selalu mulai dari pilih Tim & Nama
+route(); detectProxy();
 })();
 </script>
 </body>
