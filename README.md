@@ -1,6 +1,6 @@
 # Grand SO 2026
 
-Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi (penghubung versi 1.2).
+Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi. Nama petugas muncul sesuai Tim, dan dataset diupload dari file Excel lewat menu **Dataset** (penghubung versi 1.3).
 
 Satu file HTML tanpa database. Data tersimpan di browser dan dikirim ke Google Sheets lewat Google Apps Script.
 
@@ -25,16 +25,6 @@ node tools/build-items.js "C:\lokasi\Item Library.csv"
 
 Lalu commit `api/_items.js` dan push.
 
-## Ganti dataset
-
-Daftar diisi langsung di tab TIM, bukan lewat menu Dataset. Saat mengganti dataset (misalnya dari percobaan ke asli):
-
-1. Di tab `PETUGAS` kolom A, isi satu sel `DATASET: TUTUP`.
-2. Ganti isi tab TIM.
-3. Ubah sel itu menjadi nama baru, misalnya `DATASET: ASLI`.
-
-Setiap perangkat membuang data lamanya sendiri sebelum mengirim atau menarik apa pun. Ubah penanda hanya sebelum hitung dimulai: isian yang belum terkirim ikut terbuang.
-
 ## Format Google Sheet
 
 Satu tab per Tim (`TIM 1` sampai `TIM 10`), judul kolom di baris 1:
@@ -45,6 +35,21 @@ BIN | ITEM | CATEGORY | QTY SISTEM | QTY FISIK | SELISIH | STATUS
 
 Penghubung menambahkan sendiri kolom `NAMA`, `WAKTU`, dan `ID APP`.
 
+Tab `PETUGAS` berisi dua kolom. Nama tanpa Tim muncul di semua Tim. Nama baru juga bisa ditambahkan dari layar Mulai.
+
+```
+NAMA PETUGAS | TIM
+A1           | TIM 1
+```
+
+## Upload dan hapus dataset
+
+Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `ITEM`, `CATEGORY`, `QTY SISTEM`. Satu file boleh berisi sheet `TIM 1` sampai `TIM 10`, satu sheet dengan kolom `TIM`, atau satu sheet untuk satu Tim yang dipilih.
+
+- **Ganti** menghapus isi lama tab Tim itu (termasuk hitungan); **Tambahkan** hanya menambah baris yang belum ada.
+- Sebelum diganti atau dihapus, isi tab disalin ke tab tersembunyi `ARSIP TIM n` (3 salinan terakhir).
+- Perangkat yang masih memegang dataset lama ditolak saat mengirim, lalu mengambil data baru sendiri. Isian yang belum sempat terkirim ditampilkan lalu dibuang.
+
 ## Pasang penghubung (sekali)
 
 1. Buka Google Sheet, lalu **Ekstensi > Apps Script**.
@@ -53,6 +58,8 @@ Penghubung menambahkan sendiri kolom `NAMA`, `WAKTU`, dan `ID APP`.
 4. Jalankan fungsi `setup` sekali dan setujui izinnya.
 5. **Deploy > Deployment baru > Aplikasi web**: jalankan sebagai **Saya**, akses **Siapa saja**.
 6. Salin URL yang berakhiran `/exec`.
+
+**Memperbarui script:** tempel ulang `Code.gs`, isi lagi `CFG.TOKEN`, simpan, lalu **Deploy > Kelola deployment > ikon pensil > Versi: Versi baru > Deploy**. URL tidak berubah.
 
 ## Pasang di Vercel (disarankan)
 

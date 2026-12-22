@@ -6,7 +6,7 @@
 
 const zlib = require('zlib'), crypto = require('crypto');
 
-const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris'];
+const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah'];
 
 // Daftar nama item disimpan terenkripsi (repo publik); dibuka dengan token yang sama.
 let items = null, itemsKey = '';
