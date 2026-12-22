@@ -1,7 +1,7 @@
 /*
 =====================================================================
  GRAND SO 2026 - PENGHUBUNG APLIKASI <-> GOOGLE SHEETS (Apps Script)
- Versi 1.1.0
+ Versi 1.2.0
 =====================================================================
 
  FUNGSI
@@ -13,6 +13,7 @@
    3. KIRIM Item Temuan                    (ditambahkan sebagai baris baru,
                                             STATUS = BARANG TEMUAN)
    4. Lihat progres semua TIM, dan daftar nama petugas.
+   5. TAMBAH / UBAH / HAPUS baris daftar (BIN, ITEM, CATEGORY).
 
  FORMAT TAB (baris 1 = judul kolom, urutan kolom boleh berbeda)
  ------------------------------------------------------------------
@@ -45,13 +46,14 @@
      > Versi: Versi baru > Deploy. (URL tetap sama.)
 
  Tes cepat: buka  URL_ANDA/exec?action=ping  di browser. Hasil yang benar:
-   {"ok":true,"app":"GRAND SO 2026","version":"1.1.0","configured":true,...}
+   {"ok":true,"app":"GRAND SO 2026","version":"1.2.0","configured":true,...}
 
  MEMPERBARUI DARI VERSI LAMA
  ---------------------------
  Tempel ulang seluruh isi file ini ke Code.gs, isi lagi CFG.TOKEN, simpan, lalu
  Deploy > Kelola deployment > ikon pensil > Versi: Versi baru > Deploy.
  URL web app tidak berubah. Versi 1.1.0 menambah: hapus item temuan dari aplikasi.
+ Versi 1.2.0 menambah: tambah, ubah, dan hapus baris daftar dari aplikasi.
 
  KEAMANAN
  --------
@@ -99,6 +101,14 @@
    - Terakhir menulis yang menang. Bila nilai lama berbeda, dicatat di
      "conflicts" (maks 30) supaya aplikasi bisa memberi tahu petugas.
 
+ POST URL      {"token":"...","action":"baris","tim":3,"nama":"Sari","op":"tambah",
+                "baru":{"bin":"A1.1","item":"KAOS A","cat":"KIDS"}}
+               {"op":"ubah",  "r":5,"bin":"A1.1","item":"KAOS A","baru":{...}}
+               {"op":"hapus", "r":5,"bin":"A1.1","item":"KAOS A"}
+        -> {ok, tim, op, r}
+   "r" + "bin" + "item" menunjuk baris LAMA. Setiap perubahan dicatat di
+   LOG_APP kolom PERUBAHAN BARIS (isi baris yang dihapus ikut dicatat).
+
  CATATAN UNTUK APLIKASI HTML (CORS)
  ----------------------------------
  Apps Script tidak menjawab preflight CORS. Kirim POST dengan
@@ -108,7 +118,7 @@
 =====================================================================
 */
 
-var VERSION = '1.1.0';
+var VERSION = '1.2.0';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -148,7 +158,7 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
     var act = String(p.action || 'ping').toLowerCase();
-    if (act === 'submit') throw new Error('Aksi submit harus lewat POST.');
+    if (act === 'submit' || act === 'baris') throw new Error('Aksi ' + act + ' harus lewat POST.');
     return json_(handle_(act, p));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -177,7 +187,8 @@ function handle_(act, p) {
   if (act === 'status') return actionStatus_();
   if (act === 'petugas') return actionPetugas_();
   if (act === 'submit') return withLock_(function () { return actionSubmit_(p); });
-  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, submit.');
+  if (act === 'baris') return withLock_(function () { return actionBaris_(p); });
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, submit, baris.');
 }
 
 function json_(obj) {
@@ -387,6 +398,88 @@ function actionSubmit_(p) {
 
   logSubmit_(tim, nama, res);
   return res;
+}
+
+/* ===================================================================
+   AKSI: BARIS  (tambah / ubah / hapus satu baris daftar)
+   =================================================================== */
+function actionBaris_(p) {
+  var tim = parseTim_(p.tim), nama = clean_(p.nama) || 'APP', op = clean_(p.op).toLowerCase();
+  if (op !== 'tambah' && op !== 'ubah' && op !== 'hapus') throw new Error('op harus tambah, ubah, atau hapus.');
+  var t = openTab_(tim, true), C = t.col, now = nowStr_();
+  var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true), sta = readCol_(t, 'STATUS', true);
+  var baru = p.baru || {}, b = norm_(baru.bin), it = norm_(baru.item), c = norm_(baru.cat), i;
+  var isTemuan = function (k) { return /TEMUAN/i.test(String(sta[k])); };
+  var sudahAda = function (skip) {
+    for (var k = 0; k < t.n; k++) if (k !== skip && !isTemuan(k) && norm_(bin[k]) === b && norm_(item[k]) === it) return true;
+    return false;
+  };
+  if (op !== 'hapus' && (!b || !it)) throw new Error('BIN dan ITEM wajib diisi.');
+
+  if (op === 'tambah') {
+    if (sudahAda(-1)) throw new Error('BIN + ITEM itu sudah ada di TIM ' + tim + '.');
+    var last = -1;
+    for (i = 0; i < t.n; i++) if (clean_(bin[i]) || clean_(item[i])) last = i;
+    var baris = t.first + last + 1;
+    if (t.sheet.getMaxRows() < baris) t.sheet.insertRowsAfter(t.sheet.getMaxRows(), baris - t.sheet.getMaxRows());
+    putText_(t, 'BIN', baris, b);
+    putText_(t, 'ITEM', baris, it);
+    if (C.CAT) putText_(t, 'CAT', baris, c);
+    if (C.STATUS) putText_(t, 'STATUS', baris, CFG.STATUS_EXISTING);
+    if (C.SEL) t.sheet.getRange(baris, C.SEL).setValue(selFormula_(t, baris));
+    logBaris_(tim, nama, now, 'TAMBAH: ' + [b, it, c].join(' | '));
+    return { ok: true, tim: tim, op: op, r: baris };
+  }
+
+  // cari baris lama: nomor baris dulu, lalu BIN + ITEM (harus satu-satunya)
+  var key = norm_(p.bin) + '|' + norm_(p.item), idx = -1, r = parseInt(p.r, 10), cocok = [];
+  var kunci = function (k) { return norm_(bin[k]) + '|' + norm_(item[k]); };
+  if (r >= t.first && r - t.first < t.n && kunci(r - t.first) === key) idx = r - t.first;
+  else {
+    for (i = 0; i < t.n; i++) if (kunci(i) === key) cocok.push(i);
+    if (cocok.length > 1) throw new Error('Ada beberapa baris BIN + ITEM yang sama. Tarik data dulu, lalu ulangi.');
+    if (cocok.length === 1) idx = cocok[0];
+  }
+  if (idx < 0 || key === '|') throw new Error('Baris tidak ditemukan di Sheet (mungkin sudah diubah). Tarik data dulu, lalu ulangi.');
+  var row = t.first + idx;
+
+  if (op === 'hapus') {
+    var isi = t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).getDisplayValues()[0];
+    var ambil = function (k) { return C[k] ? clean_(isi[C[k] - 1]) : ''; };
+    var catatan = 'HAPUS: ' + [ambil('BIN'), ambil('ITEM'), ambil('CAT'), 'sistem ' + ambil('SIS'), 'fisik ' + ambil('FISIK'), ambil('STATUS'), ambil('NAMA')].join(' | ');
+    if (t.sheet.getMaxRows() > CFG.HEADER_ROW + 1) t.sheet.deleteRow(row);
+    else t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).clearContent();
+    logBaris_(tim, nama, now, catatan);
+    return { ok: true, tim: tim, op: op, r: row };
+  }
+
+  if (key !== b + '|' + it && !isTemuan(idx) && sudahAda(idx)) throw new Error('BIN + ITEM itu sudah ada di TIM ' + tim + '.');
+  var qty = null;
+  if (isTemuan(idx) && baru.fisik !== undefined && baru.fisik !== null) {    // jumlah hanya untuk item temuan
+    qty = toIntStrict_(baru.fisik);
+    if (qty === null) throw new Error('QTY FISIK harus bilangan bulat >= 0');
+  }
+  var sebelum = [bin[idx], item[idx], cat[idx]].join(' | ');
+  if (norm_(bin[idx]) !== b) putText_(t, 'BIN', row, b);
+  if (norm_(item[idx]) !== it) putText_(t, 'ITEM', row, it);
+  if (C.CAT && norm_(cat[idx]) !== c) putText_(t, 'CAT', row, c);
+  if (qty !== null) {
+    t.sheet.getRange(row, C.FISIK).setValue(qty);
+    putText_(t, 'NAMA', row, nama);
+    putText_(t, 'WAKTU', row, now);
+  }
+  logBaris_(tim, nama, now, 'UBAH: ' + sebelum + ' -> ' + [b, it, c].join(' | ') + (qty !== null ? ' | fisik ' + qty : ''));
+  return { ok: true, tim: tim, op: op, r: row };
+}
+
+function logBaris_(tim, nama, waktu, teks) {
+  if (!CFG.LOG_SHEET) return;
+  try {
+    var book = ss_(), sh = book.getSheetByName(CFG.LOG_SHEET);
+    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 3).setValues([['WAKTU', 'TIM', 'PETUGAS']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    sh.getRange(1, 10).setValue('PERUBAHAN BARIS').setFontWeight('bold');
+    sh.appendRow([waktu, 'TIM ' + tim, nama, '', '', '', '', '', '', teks]);
+  } catch (e) { /* log tidak boleh menggagalkan perubahan */ }
 }
 
 function noteConflict_(res, old, now, oldNama, bin, item) {

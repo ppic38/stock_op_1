@@ -212,6 +212,8 @@ a.kpi:hover{border-color:#94a3b8}
   .save{display:none}
   .who-sw{padding:5px 9px}
 }
+.c-edit{width:1%;white-space:nowrap;text-align:right}
+@media (max-width:720px){.tbl tbody tr.hr .c-item{grid-column:1}.tbl tbody tr.hr .c-edit{grid-column:2;grid-row:2;width:auto}}
 </style>
 </head>
 <body>
@@ -470,7 +472,6 @@ function vMulai() {
   go.addEventListener('click', async () => {
     S.session = { tim, nama: inp.value.trim() }; if (!S.names.includes(S.session.nama)) S.names.push(S.session.nama);
     UI.q = ''; UI.f = 'all'; UI.cat = ''; UI.limit = 300; UI.lastBin = ''; touch();
-    if ($('#sy-pin0')) await connectPin();
     if (syReady() && (PROXY || S.demo || !dataRows(tim).length)) { go.disabled = true; go.textContent = `Mengambil dataset TIM ${tim}…`; await runSync('pull'); }
     location.hash = '#/hitung';
   });
@@ -490,7 +491,7 @@ function filtered(list) {
 }
 const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><input class="q" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fx ? '= ' + fmt(r.fisik) : ''}</small></td>`;
 function rowHTML(r) {
-  return `<tr data-id="${r.id}" class="${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}</tr>`;
+  return `<tr data-id="${r.id}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}<td class="c-edit"><button type="button" class="btn sm" data-act="row-edit" aria-label="Ubah atau hapus baris ${esc(r.item)}">Ubah</button></td></tr>`;
 }
 function paintKpis() {
   const el = $('#kpis'); if (!el) return;
@@ -518,7 +519,7 @@ function vHitung() {
   if (!['all', 'belum', 'isi'].includes(UI.f)) UI.f = 'all';
   view.innerHTML = `<div class="page-h"><div><h1>TIM ${tim} <span class="by">· ${esc(S.session.nama)}</span></h1><div class="muted">Isi <b>QTY FISIK</b> tiap baris. Enter = ke baris berikutnya. Boleh pakai rumus, mis. <span class="mono">13*10+8</span>. Barang yang tidak ada di daftar → menu <a href="#/temuan">Item Temuan</a>.</div></div></div>
   <div id="kpis"></div>
-  ${list.length ? '' : `<div class="card"><div class="empty"><b>Dataset TIM ${tim} belum ada</b>Import data BIN / ITEM / CATEGORY / QTY SISTEM di menu Dataset.<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn pri" href="#/dataset">Ke menu Dataset</a><a class="btn" href="#/temuan">Isi Item Temuan</a></div></div></div>`}
+  ${list.length ? '' : `<div class="card"><div class="empty"><b>Dataset TIM ${tim} belum ada</b>Isi tab TIM ${tim} di Google Sheet lalu sinkron, atau tambah baris di sini.<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" class="btn pri" data-act="row-add">+ Tambah baris</button><button type="button" class="btn" data-sy-run="sync">Ambil dari Sheet</button><a class="btn" href="#/temuan">Isi Item Temuan</a></div></div></div>`}
   <div class="toolbar" ${list.length ? '' : 'hidden'}>
     <input class="search" id="q" type="search" placeholder="Cari BIN, ITEM, atau CATEGORY…" value="${esc(UI.q)}">
     <select id="f" aria-label="Filter"><option value="all">Semua baris</option><option value="belum">Belum diisi</option><option value="isi">Sudah diisi</option></select>
@@ -526,8 +527,9 @@ function vHitung() {
     <span class="sp"></span>
     <button class="btn pri" data-sy-run="sync" data-sy-main>Sinkron Sheet</button>
     <label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label>
+    <button class="btn" data-act="row-add">+ Tambah baris</button>
     <button class="btn" data-act="export">Salin / Export</button></div>
-  <div class="card" ${list.length ? '' : 'hidden'}><table class="tbl"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th></tr></thead><tbody id="tb"></tbody></table><div class="tfoot" id="tfoot"></div></div>`;
+  <div class="card" ${list.length ? '' : 'hidden'}><table class="tbl"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th>QTY FISIK</th><th></th></tr></thead><tbody id="tb"></tbody></table><div class="tfoot" id="tfoot"></div></div>`;
   $('#f').value = UI.f; paintKpis(); if (list.length) renderTable();
 }
 
@@ -571,11 +573,15 @@ on('click', '[data-act]', async (b) => {
   const a = b.dataset.act;
   if (a === 'more') { UI.limit += 300; renderTable(); }
   else if (a === 'export') openExport();
+  else if (a === 'row-add') openRow(null);
+  else if (a === 'row-edit') { const r = idx().byId.get(b.closest('tr').dataset.id); if (r) openRow(r); }
   else if ((a === 'edit' || a === 'del') && ROUTE === 'temuan') {
     const r = idx().byId.get(b.closest('tr').dataset.id); if (!r) return;
     if (a === 'edit') openTemuanEdit(r);
     else if (await confirmBox({ title: 'Hapus item temuan?', msg: `<b>${esc(r.item)}</b> di BIN <b>${esc(r.bin)}</b> (${fmt(r.fisik)} pcs) akan dihapus.`, okText: 'Hapus', danger: true })) {
-      if (r.sent) S.tomb.push({ tim: r.tim, id: r.id }); S.rows.splice(S.rows.indexOf(r), 1); touch(true); renderTmList(); paintKpis(); paintChrome(); toast('Item temuan dihapus');
+      if (manualRow(r)) { const salah = await rowOp('hapus', r.tim, r); if (salah) return toast(salah, 'err'); }
+      else { if (r.sent) S.tomb.push({ tim: r.tim, id: r.id }); S.rows.splice(S.rows.indexOf(r), 1); touch(true); }
+      renderTmList(); paintKpis(); paintChrome(); toast('Item temuan dihapus');
     }
   }
 });
@@ -587,7 +593,7 @@ function knownLists() {
   return { bins: [...bins].sort(), items, cats: [...cats].sort() };
 }
 function tmRowHTML(r) {
-  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${hhmm(r.ts)}</td><td class="c-act"><button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button></td></tr>`;
+  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${manualRow(r) ? fisCell(r).replace('class="q"', 'class="q" readonly title="Diketik di Sheet: ubah lewat tombol Ubah"') : fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${hhmm(r.ts)}</td><td class="c-act"><button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button></td></tr>`;
 }
 function renderTmList() {
   const box = $('#tm-list'); if (!box) return;
@@ -666,13 +672,14 @@ function openTemuanEdit(row) {
   const f = $('#te', m.root), g = n => f.querySelector(`[name="${n}"]`), err = $('#te-err', m.root);
   for (const n of ['bin', 'item', 'cat']) g(n).addEventListener('input', () => { g(n).value = g(n).value.toUpperCase(); });
   g('qty').addEventListener('input', () => { const ev = evalExpr(g('qty').value), h = $('#te-h', m.root); h.textContent = !ev.ok ? ev.err : ev.isExpr ? '= ' + fmt(ev.val) : ''; });
-  const save = () => {
+  const save = async () => {
     const bin = normT(g('bin').value), item = normT(g('item').value), cat = normT(g('cat').value), ev = evalExpr(g('qty').value);
     const bad = (msg, n) => { err.textContent = msg; g(n).focus(); };
     if (!bin) return bad('BIN wajib diisi', 'bin'); if (!item) return bad('ITEM wajib diisi', 'item'); if (!cat) return bad('CATEGORY wajib diisi', 'cat');
     if (!ev.ok) return bad(ev.err, 'qty'); if (ev.empty) return bad('QTY FISIK wajib diisi', 'qty');
-    Object.assign(row, { bin, item, cat, fisik: ev.val, fx: ev.isExpr ? g('qty').value.trim() : '', nama: S.session.nama, ts: nowISO() });
-    markDirty(row); touch(true); m.close(); renderTmList(); paintKpis(); toast('Item temuan diubah');
+    if (manualRow(row)) { const salah = await rowOp('ubah', row.tim, row, { bin, item, cat, fisik: ev.val }); if (salah) { err.textContent = salah; return; } }
+    else { Object.assign(row, { bin, item, cat, fisik: ev.val, fx: ev.isExpr ? g('qty').value.trim() : '', nama: S.session.nama, ts: nowISO() }); markDirty(row); touch(true); }
+    m.close(); renderTmList(); paintKpis(); toast('Item temuan diubah');
     const tr = $(`#tm-list tr[data-id="${row.id}"]`); if (tr) tr.classList.add('flash');
   };
   f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
@@ -753,6 +760,7 @@ function vDataset() {
   view.innerHTML = `<div class="page-h"><div><h1>Dataset</h1><div class="muted">Menu admin: isi daftar BIN, ITEM, CATEGORY, dan QTY SISTEM tiap Tim — bentuknya sama dengan tab TIM di Google Sheets. QTY SISTEM <b>tidak</b> ditampilkan di layar hitung.</div></div></div>
   <div class="stack">
   <div class="card" id="imp-card"><div class="card-h"><h3>Import dataset</h3><span class="sub">tempel dari Google Sheets / Excel, atau pilih file CSV</span></div><div class="card-b">
+    ${syReady() ? '<div class="hint bad" style="margin-bottom:10px">Tersambung ke Google Sheets: import di sini <b>tidak</b> menulis ke Sheet. Isi daftar langsung di tab TIM, atau pakai “+ Tambah baris” di menu Hitung.</div>' : ''}
     <div class="form-row"><label class="fld"><span>Masuk ke</span><select id="imp-t"><option value="all" ${tgt === 'all' ? 'selected' : ''}>Sesuai kolom TIM di data</option>${Array.from({ length: TIM_MAX }, (_, i) => `<option value="${i + 1}" ${tgt === String(i + 1) ? 'selected' : ''}>TIM ${i + 1}</option>`).join('')}</select></label>
     <label class="fld"><span>Cara</span><select id="imp-m"><option value="replace">Ganti dataset Tim (hitungan dipertahankan bila BIN + ITEM sama)</option><option value="append">Tambahkan ke dataset yang ada</option></select></label></div>
     <label class="fld"><span>Tempel data <small>(baris pertama = judul kolom: BIN, ITEM, CATEGORY, QTY SISTEM)</small></span><textarea id="imp-x" rows="7" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></label>
@@ -824,7 +832,7 @@ on('click', '[data-ds]', async b => {
     S.rows = S.rows.filter(r => !(r.tim === t && isTmn(r))); for (const r of S.rows) if (r.tim === t) { r.fisik = null; r.fx = ''; r.nama = ''; r.ts = ''; r.dirty = 0; delete r.syncErr; }
     touch(true); toast(`Hitungan TIM ${t} dikosongkan`); rerender();
   } else if (a === 'del') {
-    if (!(await confirmBox({ title: `Hapus dataset TIM ${t}?`, msg: `${fmt(rowsOf(t).length)} baris beserta hitungan dan item temuannya akan dihapus permanen.`, okText: 'Hapus dataset', danger: true }))) return;
+    if (!(await confirmBox({ title: `Hapus dataset TIM ${t}?`, msg: `${fmt(rowsOf(t).length)} baris beserta hitungan dan item temuannya akan dihapus permanen.${syReady() ? ' Hanya di perangkat ini: Google Sheet tidak diubah.' : ''}`, okText: 'Hapus dataset', danger: true }))) return;
     S.rows = S.rows.filter(r => r.tim !== t); touch(true); toast(`Dataset TIM ${t} dihapus`); rerender();
   }
 });
@@ -853,29 +861,34 @@ const SYNC_KEY = 'grandso2026.sync.v1';          // terpisah dari data: token ti
 const DEFAULT_URL = '';
 const SY_BATCH = 400;                            // baris per satu kiriman
 function loadSync() {
-  const d = { url: DEFAULT_URL, token: '', pin: '', auto: null, last: null };
-  try { const j = JSON.parse(localStorage.getItem(SYNC_KEY)); if (j && typeof j === 'object') { if (typeof j.url === 'string' && j.url.trim()) d.url = j.url.trim(); d.token = String(j.token || ''); d.pin = String(j.pin || ''); if (typeof j.auto === 'boolean') d.auto = j.auto; d.last = j.last || null; } } catch (e) { }
+  const d = { url: DEFAULT_URL, token: '', auto: null, last: null };
+  try { const j = JSON.parse(localStorage.getItem(SYNC_KEY)); if (j && typeof j === 'object') { if (typeof j.url === 'string' && j.url.trim()) d.url = j.url.trim(); d.token = String(j.token || ''); if (typeof j.auto === 'boolean') d.auto = j.auto; d.last = j.last || null; } } catch (e) { }
   return d;
 }
 let SY = loadSync(), syBusy = false, syState = 'idle', syErr = '', syMsg = '', syModal = null, syTimer = 0;
 function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) { } }
 const PROXY_PATH = 'api/sheet';
+let scriptOld = false;
 let PROXY = null, proxyPending = /^https?:$/.test(location.protocol), autoT = 0;   // PROXY terisi bila dibuka dari Vercel
-const syReady = () => PROXY ? !!(PROXY.ready && (!PROXY.pinRequired || SY.pin)) : !!(SY.url && SY.token);
+const syReady = () => PROXY ? !!PROXY.ready : !!(SY.url && SY.token);
 const autoOn = () => SY.auto ?? !!PROXY;
 async function detectProxy() {
   if (!proxyPending) return;
   try { const j = await (await fetch(PROXY_PATH, { cache: 'no-store' })).json(); if (j && j.proxy) PROXY = j; } catch (e) { }
   proxyPending = false; refreshSyncLine(); paintSync();
-  if (PROXY && syReady()) { await checkLink(); refreshSyncLine(); paintSync(); }   // PIN sudah tersimpan: pastikan token di Vercel cocok
+  if (PROXY && syReady()) {
+    await checkLink(); refreshSyncLine(); paintSync();                       // pastikan token di Vercel cocok
+    if (syState !== 'fail' && hasSession()) runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
+  }
 }
 async function checkLink() {
   try {
     const p = await api('ping', {}, 40000);
     const salah = !p.configured ? 'TOKEN di Apps Script belum diisi.' : !p.tokenOk ? 'Token tidak cocok: APPS_SCRIPT_TOKEN di Vercel berbeda dengan CFG.TOKEN di Apps Script.' : '';
     if (salah) throw new Error(salah);
+    scriptOld = !(parseFloat(p.version) >= 1.2);
     syState = 'idle'; syErr = ''; return '';
-  } catch (e) { if (e.code !== 'PIN') { syState = 'fail'; syErr = e.message; } return e.message; }
+  } catch (e) { syState = 'fail'; syErr = e.message; return e.message; }
 }
 function autoPush() { if (autoOn() && syReady() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }
 function queueAuto() { if (!autoOn() || !syReady()) return; clearTimeout(autoT); autoT = setTimeout(autoPush, 6000); }
@@ -898,7 +911,7 @@ function paintSync() {
   const p = pendingInfo(), ready = syReady();
   const st = !ready ? 'off' : syBusy ? 'busy' : syState === 'fail' ? 'fail' : p.total ? 'pend' : p.err ? 'warn' : 'ok';
   b.className = 'syncb ' + st;
-  b.innerHTML = `<i></i><span>${{ off: !PROXY ? 'Sheet: atur' : PROXY.ready ? 'Sheet: isi PIN' : 'Sheet: belum siap', busy: 'Menyinkron…', fail: 'Gagal', pend: 'Belum terkirim', warn: 'Perlu dicek', ok: 'Sheet' }[st]}</span>${ready && (p.total || p.err) ? `<b>${p.total || p.err}</b>` : ''}`;
+  b.innerHTML = `<i></i><span>${{ off: !PROXY ? 'Sheet: atur' : 'Sheet: belum siap', busy: 'Menyinkron…', fail: 'Gagal', pend: 'Belum terkirim', warn: 'Perlu dicek', ok: 'Sheet' }[st]}</span>${ready && (p.total || p.err) ? `<b>${p.total || p.err}</b>` : ''}`;
   b.title = st === 'fail' ? syErr : st === 'warn' ? `${p.err} baris tidak diterima Sheet` : ready ? (p.total ? `${p.total} perubahan belum terkirim ke Google Sheet` : 'Sinkron Google Sheets') : 'Google Sheets belum diatur';
   for (const x of $$('[data-sy-main]')) { x.textContent = !ready ? 'Sambungkan Google Sheets' : syBusy ? 'Menyinkron…' : p.total ? `Sinkron ke Sheet (${p.total})` : 'Sinkron Sheet'; x.disabled = syBusy; }
   if (syModal) paintSyTop();
@@ -912,14 +925,13 @@ async function api(action, body = {}, ms = 60000) {
   let txt;
   try {
     // tanpa header Content-Type: permintaan tetap "sederhana" sehingga Apps Script tidak perlu CORS preflight
-    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action }, PROXY ? { pin: SY.pin } : { token: SY.token })), signal: ctl.signal, redirect: 'follow' });
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action }, PROXY ? {} : { token: SY.token })), signal: ctl.signal, redirect: 'follow' });
     txt = await res.text();
   } catch (e) {
     throw new Error(e && e.name === 'AbortError' ? `Server tidak menjawab dalam ${Math.round(ms / 1000)} detik.` : PROXY ? 'Tidak bisa menghubungi server. Periksa internet.' : 'Tidak bisa menghubungi Google. Periksa internet dan alamat web app.');
   } finally { clearTimeout(timer); }
   let j;
   try { j = JSON.parse(txt); } catch (e) { throw new Error(/^\s*</.test(txt) ? 'Google menjawab halaman web, bukan data. Pastikan deployment "Yang memiliki akses" = Siapa saja.' : 'Jawaban server tidak dikenali.'); }
-  if (j && j.code === 'PIN') { SY.pin = ''; saveSync(); const e = new Error(j.error); e.code = 'PIN'; throw e; }
   if (!j || j.ok !== true) throw new Error((j && j.error) || 'Server menolak permintaan.');
   return j;
 }
@@ -1051,7 +1063,7 @@ async function doPull(tims) {
 }
 
 /* --- pengendali --- */
-async function runSync(kind, { silent = false } = {}) {
+async function runSync(kind, { silent = false, keep = false } = {}) {
   if (syBusy) return;
   if (!syReady()) { if (!silent) openSync(); return; }
   syBusy = true; syState = 'idle'; syErr = ''; syMsg = 'Menghubungi Google…'; paintSync();
@@ -1071,18 +1083,93 @@ async function runSync(kind, { silent = false } = {}) {
     SY.last = { at: nowISO(), text, conflictCount, conflicts }; saveSync();
     if (!silent || bad || conflictCount || warn) toast(text, bad || warn ? 'err' : conflictCount ? 'info' : '');
   } catch (e) {
-    if (e.code === 'PIN') { if (!silent) { toast(e.message, 'err'); openSync(); } refreshSyncLine(); }
-    else if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast('Gagal sinkron: ' + e.message, 'err'); }
+    if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast('Gagal sinkron: ' + e.message, 'err'); }
   } finally {
     syBusy = false; syMsg = ''; refreshSyncLine();
-    if (pulled && ROUTE !== 'mulai') rerender(); else if (ROUTE !== 'mulai') paintKpis();
+    if (pulled && ROUTE !== 'mulai') redraw(keep); else if (ROUTE !== 'mulai') paintKpis();
     paintSync();
   }
 }
 
+/* --- ubah daftar (tambah / ubah / hapus baris), langsung ke Sheet --- */
+function redraw(keep) {          // keep = tarikan otomatis: jangan mengganggu yang sedang diketik
+  if (!keep) return rerender();
+  if (ROUTE === 'temuan') { renderTmList(); paintKpis(); }
+  else if (document.activeElement && document.activeElement.classList.contains('q')) paintKpis();
+  else rerender();
+}
+function localRowOp(op, tim, row, baru) {
+  if (op === 'hapus') S.rows.splice(S.rows.indexOf(row), 1);
+  else if (op === 'ubah') {
+    Object.assign(row, { bin: baru.bin, item: baru.item, cat: baru.cat });
+    if (baru.fisik != null) Object.assign(row, { fisik: baru.fisik, fx: '', nama: S.session.nama, ts: nowISO(), sf: baru.fisik });
+    delete row.syncErr;
+  } else S.rows = ordered([...S.rows, { id: uid(), tim, bin: baru.bin, item: baru.item, cat: baru.cat, sis: 0, fisik: null, fx: '', status: ST_EX, temuan: false, nama: '', ts: '' }]);
+  touch(true);
+}
+async function rowOp(op, tim, row, baru) {     // '' = berhasil, selain itu pesan kesalahan
+  if (!syReady()) {
+    if (location.protocol !== 'file:') return 'Belum tersambung ke Google Sheets. Muat ulang halaman saat internet aktif.';
+    localRowOp(op, tim, row, baru); return '';
+  }
+  if (syBusy) return 'Masih menyinkron, coba lagi sebentar.';
+  syBusy = true; syMsg = 'Menyimpan ke Sheet…'; paintSync();
+  try {
+    await doPush(false);       // isian yang tertunda dikirim dulu, selagi barisnya masih sama
+    const body = { tim, nama: S.session.nama || 'APP', op, baru };
+    if (row) Object.assign(body, { r: row.sr, bin: row.bin, item: row.item });
+    await api('baris', body, 90000);
+    localRowOp(op, tim, row, baru);
+    try { await doPull([tim]); } catch (e) { }                    // perubahan sudah masuk; tarikan boleh menyusul
+    syState = 'idle'; syErr = ''; return '';
+  } catch (e) {
+    if (op === 'hapus' && /tidak ditemukan di Sheet/.test(e.message)) { localRowOp(op, tim, row, baru); return ''; }   // sudah tidak ada di Sheet
+    return /Aksi tidak dikenal/.test(e.message) ? 'Script di Google masih versi lama. Tempel script versi 1.2, lalu deploy Versi baru.' : e.message;
+  } finally { syBusy = false; syMsg = ''; paintSync(); }
+}
+function openRow(row) {
+  const tim = S.session.tim, k = knownLists(), baru = !row;
+  const fld = (label, name, value, list, cls = '') => `<label class="fld"><span>${label}</span><input name="${name}" class="${cls}" list="${list}" value="${esc(value)}"></label>`;
+  const m = openModal({
+    title: baru ? `Tambah baris · TIM ${tim}` : 'Ubah baris',
+    body: `<form id="rw" novalidate autocomplete="off" onsubmit="return false">
+      ${fld('BIN *', 'bin', row ? row.bin : UI.lastBin, 'rw-bin', 'mono')}${fld('ITEM *', 'item', row ? row.item : '', 'rw-item')}${fld('CATEGORY', 'cat', row ? row.cat : '', 'rw-cat')}
+      <datalist id="rw-bin">${k.bins.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      <datalist id="rw-item">${[...k.items.keys()].map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      <datalist id="rw-cat">${k.cats.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      <div class="hint bad" id="rw-err" style="min-height:18px"></div></form>`,
+    foot: `${baru ? '' : '<button class="btn dng" id="rw-del" style="margin-right:auto">Hapus baris</button>'}<button class="btn" data-close>Batal</button><button class="btn pri" id="rw-ok">${baru ? 'Tambah' : 'Simpan'}</button>`
+  });
+  const f = $('#rw', m.root), g = n => f.querySelector(`[name="${n}"]`), err = $('#rw-err', m.root), ok = $('#rw-ok', m.root), del = $('#rw-del', m.root);
+  for (const n of ['bin', 'item', 'cat']) g(n).addEventListener('input', () => { g(n).value = g(n).value.toUpperCase(); });
+  if (baru) g('item').addEventListener('input', () => { const c = k.items.get(normT(g('item').value)); if (c && !g('cat').value) g('cat').value = c; });
+  const run = async (op, data, pesan) => {
+    ok.disabled = true; if (del) del.disabled = true; err.textContent = ''; const label = ok.textContent; ok.textContent = 'Menyimpan…';
+    const salah = await rowOp(op, tim, row, data);
+    if (salah) { ok.disabled = false; if (del) del.disabled = false; ok.textContent = label; err.textContent = salah; if (!m.root.isConnected) toast(salah, 'err'); return; }
+    m.close(); rerender(); toast(pesan);
+  };
+  const save = () => {
+    if (ok.disabled) return;
+    const data = { bin: normT(g('bin').value), item: normT(g('item').value), cat: normT(g('cat').value) };
+    const bad = (msg, n) => { err.textContent = msg; g(n).focus(); };
+    if (!data.bin) return bad('BIN wajib diisi', 'bin'); if (!data.item) return bad('ITEM wajib diisi', 'item');
+    if (dataRows(tim).some(r => r !== row && r.bin === data.bin && r.item === data.item)) return bad('BIN + ITEM itu sudah ada di daftar TIM ini', 'item');
+    if (baru) UI.lastBin = data.bin;
+    run(baru ? 'tambah' : 'ubah', data, baru ? `${data.item} ditambahkan` : 'Baris diubah');
+  };
+  f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  ok.onclick = save;
+  if (del) del.onclick = async () => {
+    if (!(await confirmBox({ title: 'Hapus baris?', msg: `<b>${esc(row.item)}</b> di BIN <b>${esc(row.bin)}</b> akan dihapus dari daftar${syReady() ? ' <b>dan dari Google Sheet</b>' : ''}.${row.fisik != null ? ` Hitungan ${fmt(row.fisik)} pcs ikut terhapus.` : ''}`, okText: 'Hapus', danger: true }))) return;
+    run('hapus', undefined, 'Baris dihapus');
+  };
+  setTimeout(() => g(baru && !g('bin').value ? 'bin' : 'item').focus(), 40);
+}
+
 /* --- jendela sinkron --- */
 function syStatusHTML() {
-  return !syReady() ? `<span class="chip warn">Belum diatur</span> ${!PROXY ? 'isi pengaturan di bawah' : PROXY.ready ? 'isi PIN tim di bawah' : 'lengkapi pengaturan di Vercel'}`
+  return !syReady() ? `<span class="chip warn">Belum diatur</span> ${!PROXY ? 'isi pengaturan di bawah' : 'lengkapi pengaturan di Vercel'}`
     : syBusy ? `<span class="chip info">Menyinkron…</span> ${esc(syMsg)}`
       : syState === 'fail' ? `<span class="chip bad">Gagal</span> ${esc(syErr)}` : '<span class="chip ok">Siap</span>';
 }
@@ -1112,7 +1199,8 @@ async function testConn() {
     const have = st.tims.filter(t => t.exists), miss = st.tims.filter(t => !t.exists);
     let html = `<b>Tersambung ✓</b> (script v${esc(p.version)}). Tab ditemukan: ${have.length ? have.map(t => `TIM ${t.tim} (${t.error ? 'perlu diperiksa' : fmt(t.rows) + ' baris'})`).join(', ') : 'belum ada'}.`;
     if (miss.length) html += ` Belum ada: ${miss.map(t => 'TIM ' + t.tim).join(', ')}. Jalankan fungsi <span class="mono">setup</span> di Apps Script bila diperlukan.`;
-    if (parseFloat(p.version) < 1.1) html += ' <b>Script masih versi lama</b>: perbarui ke v1.1 agar hapus item temuan ikut ke Sheet.';
+    scriptOld = !(parseFloat(p.version) >= 1.2);
+    if (scriptOld) html += ' <b>Script masih versi lama</b>: perbarui ke v1.2 agar tambah, ubah, dan hapus baris bisa.';
     say(html, 'ok'); syState = 'idle'; syErr = '';
     try { const pt = await api('petugas', {}, 30000); if (pt.petugas.length) { S.petugas = pt.petugas; touch(true); say(html + ` Daftar petugas diambil (${fmt(pt.petugas.length)} nama).`, 'ok'); } } catch (e) { }
     paintSync(); refreshSyncLine();
@@ -1125,23 +1213,22 @@ function openSync() {
     body: `<div id="sy-top"></div>
       <details class="sy-set" ${syReady() ? '' : 'open'}><summary>${PROXY ? 'Sambungan (lewat Vercel)' : 'Pengaturan sambungan'}</summary><div class="in">
         ${PROXY ? `${PROXY.ready ? '' : `<div class="hint bad" style="margin-bottom:8px">Belum lengkap di Vercel: ${esc((PROXY.missing || []).join(', '))}. Isi di Settings → Environment Variables, lalu Redeploy.</div>`}
-        ${PROXY.pinRequired ? `<label class="fld"><span>PIN tim</span><input id="sy-pin" type="password" value="${esc(SY.pin)}" autocomplete="off"></label>` : ''}` : `<label class="fld"><span>Alamat web app (URL /exec)</span><input id="sy-url" placeholder="https://script.google.com/macros/s/…/exec" class="mono" style="font-size:12px" value="${esc(SY.url)}" autocomplete="off" spellcheck="false"></label>
+        ` : `<label class="fld"><span>Alamat web app (URL /exec)</span><input id="sy-url" placeholder="https://script.google.com/macros/s/…/exec" class="mono" style="font-size:12px" value="${esc(SY.url)}" autocomplete="off" spellcheck="false"></label>
         <label class="fld"><span>Token <small>(sama dengan CFG.TOKEN di Apps Script)</small></span><div style="display:flex;gap:6px"><input id="sy-tok" type="password" style="flex:1" value="${esc(SY.token)}" autocomplete="off" spellcheck="false"><button class="btn" type="button" data-sy="eye">Lihat</button></div></label>`}
         <label class="kp" style="margin-bottom:12px"><input type="checkbox" id="sy-auto" ${autoOn() ? 'checked' : ''}> Kirim otomatis ke Sheet beberapa detik setelah mengisi</label>
-        <div class="acts"><button class="btn pri" data-sy="save">Simpan &amp; tes koneksi</button>${!PROXY ? '<button class="btn" data-sy="forget">Hapus token dari perangkat ini</button>' : PROXY.pinRequired ? '<button class="btn" data-sy="forget">Hapus PIN dari perangkat ini</button>' : ''}</div>
+        <div class="acts"><button class="btn pri" data-sy="save">Simpan &amp; tes koneksi</button>${PROXY ? '' : '<button class="btn" data-sy="forget">Hapus token dari perangkat ini</button>'}</div>
         <div id="sy-test" class="hint" style="margin-top:10px"></div></div></details>`,
     foot: '<button class="btn" data-close>Tutup</button>',
     onClose: () => { syModal = null; }
   });
   syModal = m; paintSyTop();
-  m.root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#sy-url,#sy-tok,#sy-pin')) { e.preventDefault(); $('[data-sy="save"]', m.root).click(); } });
+  m.root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#sy-url,#sy-tok')) { e.preventDefault(); $('[data-sy="save"]', m.root).click(); } });
   m.root.addEventListener('click', e => {
     const b = e.target.closest('[data-sy]'); if (!b) return;
     const a = b.dataset.sy, tok = $('#sy-tok', m.root);
     if (a === 'eye') { tok.type = tok.type === 'password' ? 'text' : 'password'; b.textContent = tok.type === 'password' ? 'Lihat' : 'Sembunyikan'; }
     else if (a === 'save' && PROXY) {
-      const pinEl = $('#sy-pin', m.root); if (pinEl) SY.pin = pinEl.value.trim(); SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
-      if (PROXY.pinRequired && !SY.pin) { const o = $('#sy-test', m.root); o.className = 'hint bad'; o.textContent = 'Isi PIN tim dulu.'; return; }
+      SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
       testConn();
     }
     else if (a === 'save') {
@@ -1149,29 +1236,19 @@ function openSync() {
       if (!SY.token) { const o = $('#sy-test', m.root); o.className = 'hint bad'; o.textContent = 'Isi token dulu.'; return; }
       testConn();
     }
-    else if (a === 'forget') { if (PROXY) { SY.pin = ''; $('#sy-pin', m.root).value = ''; } else { SY.token = ''; tok.value = ''; } saveSync(); paintSync(); refreshSyncLine(); toast(PROXY ? 'PIN dihapus dari perangkat ini' : 'Token dihapus dari perangkat ini'); }
+    else if (a === 'forget') { SY.token = ''; tok.value = ''; saveSync(); paintSync(); refreshSyncLine(); toast('Token dihapus dari perangkat ini'); }
     else runSync(a);
   });
 }
 function syncLineHTML() {
   if (proxyPending) return '<span class="hint">Memeriksa sambungan…</span>';
   if (syReady() && syState === 'fail') return `<span class="chip bad">Belum tersambung</span> <span class="hint">${esc(syErr)}</span> <button type="button" class="btn sm" data-sy-open>Cek sambungan</button>`;
-  if (syReady()) return '<span class="chip ok">Google Sheets tersambung</span> <span class="hint">Dataset Tim diambil otomatis saat Mulai.</span>';
-  if (PROXY && PROXY.ready) return '<span class="chip warn">Isi PIN tim (sekali saja di perangkat ini)</span><div style="display:flex;gap:6px;margin-top:8px"><input id="sy-pin0" type="password" placeholder="PIN tim" autocomplete="off" style="flex:1;max-width:240px"><button type="button" class="btn" data-sy-pin>Sambungkan</button></div>';
+  if (syReady()) return '<span class="chip ok">Google Sheets tersambung</span> <span class="hint">Dataset Tim diambil otomatis saat Mulai.</span>' + (scriptOld ? '<div class="hint bad" style="margin-top:6px">Script di Google masih versi lama: tambah, ubah, dan hapus baris belum bisa.</div>' : '');
   if (PROXY) return `<span class="chip warn">Pengaturan di Vercel belum lengkap</span> <span class="hint">${esc((PROXY.missing || []).join(', '))}</span>`;
   return '<span class="chip warn">Google Sheets belum diatur</span> <button type="button" class="btn sm" data-sy-open>Atur sambungan</button>';
 }
 const syncLine = () => `<div id="sy-line" style="margin:-12px 0 20px">${syncLineHTML()}</div>`;
 function refreshSyncLine() { const el = $('#sy-line'); if (el) el.innerHTML = syncLineHTML(); }
-async function connectPin() {
-  const inp = $('#sy-pin0'), pin = inp ? inp.value.trim() : ''; if (!pin) return;
-  SY.pin = pin; saveSync();
-  const salah = await checkLink();
-  toast(salah || 'Tersambung ke Google Sheets', salah ? 'err' : '');
-  refreshSyncLine(); paintSync();
-}
-on('click', '[data-sy-pin]', () => connectPin());
-on('keydown', '#sy-pin0', (t, e) => { if (e.key === 'Enter') { e.preventDefault(); connectPin(); } });
 on('click', '[data-sy-open]', () => openSync());
 on('click', '[data-sy-run]', b => { if (!syReady()) return openSync(); runSync(b.dataset.syRun); });
 $('#sync').addEventListener('click', openSync);
