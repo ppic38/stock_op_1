@@ -1,0 +1,597 @@
+/*
+=====================================================================
+ GRAND SO 2026 - PENGHUBUNG APLIKASI <-> GOOGLE SHEETS (Apps Script)
+ Versi 1.1.0
+=====================================================================
+
+ FUNGSI
+ ------
+ Script ini membuat "Web App" kecil di atas Google Sheet GRAND SO 2026
+ (tab TIM 1 ... TIM 10) supaya aplikasi index.html bisa:
+   1. TARIK dataset sebuah TIM dari sheet  (BIN, ITEM, CATEGORY, QTY SISTEM)
+   2. KIRIM hasil hitung ke sheet          (QTY FISIK, SELISIH, STATUS)
+   3. KIRIM Item Temuan                    (ditambahkan sebagai baris baru,
+                                            STATUS = BARANG TEMUAN)
+   4. Lihat progres semua TIM, dan daftar nama petugas.
+
+ FORMAT TAB (baris 1 = judul kolom, urutan kolom boleh berbeda)
+ ------------------------------------------------------------------
+   BIN | ITEM | CATEGORY | QTY SISTEM | QTY FISIK | SELISIH | STATUS
+ Script menambah 3 kolom bantu di sebelah kanan (otomatis):
+   NAMA (siapa yang mengisi) | WAKTU | ID APP (penanda item temuan)
+
+ CARA PASANG (sekali saja)
+ -------------------------
+  1. Buka Google Sheet GRAND SO 2026.
+  2. Menu  Ekstensi (Extensions) > Apps Script.
+  3. Hapus semua isi Code.gs, lalu TEMPEL seluruh isi file ini.
+  4. Ganti  CFG.TOKEN  di bawah dengan kode rahasia buatan Anda sendiri
+     (bebas, mis. 16+ huruf/angka). Script menolak jalan kalau belum diganti.
+  5. Klik Simpan (ikon disket).
+  6. Pilih fungsi  setup  di bagian atas editor, klik Jalankan (Run).
+     Setujui izin akses (Google akan menampilkan peringatan "belum
+     diverifikasi": pilih Lanjutan > Buka ... (tidak aman) - ini script
+     milik Anda sendiri). setup membuat tab TIM 1-10 yang belum ada,
+     kolom bantu, tab PETUGAS dan tab LOG_APP.
+  7. Klik  Deploy (Terapkan) > Deployment baru > ikon roda gigi >
+     Aplikasi web (Web app):
+        Execute as (Jalankan sebagai) : Me (Saya)
+        Who has access (Akses)        : Anyone (Siapa saja)
+     Klik Deploy. SALIN "URL aplikasi web" (berakhiran /exec).
+  8. Simpan 2 hal ini untuk dimasukkan ke aplikasi nanti:
+        - URL web app (/exec)
+        - TOKEN yang Anda buat di langkah 4
+  9. Setiap kali isi script diubah: Deploy > Kelola deployment > ikon pensil
+     > Versi: Versi baru > Deploy. (URL tetap sama.)
+
+ Tes cepat: buka  URL_ANDA/exec?action=ping  di browser. Hasil yang benar:
+   {"ok":true,"app":"GRAND SO 2026","version":"1.1.0","configured":true,...}
+
+ MEMPERBARUI DARI VERSI LAMA
+ ---------------------------
+ Tempel ulang seluruh isi file ini ke Code.gs, isi lagi CFG.TOKEN, simpan, lalu
+ Deploy > Kelola deployment > ikon pensil > Versi: Versi baru > Deploy.
+ URL web app tidak berubah. Versi 1.1.0 menambah: hapus item temuan dari aplikasi.
+
+ KEAMANAN
+ --------
+ - Web app terbuka untuk "Anyone", jadi satu-satunya penjaga adalah TOKEN.
+   Jangan bagikan URL + TOKEN ke orang di luar tim SO. Kalau bocor: ganti
+   CFG.TOKEN lalu deploy versi baru.
+ - Script berjalan atas nama pemilik sheet dan hanya menulis ke tab TIM 1-10
+   (plus LOG_APP). Tab lain tidak disentuh.
+
+ KONTRAK API (untuk penyambungan di aplikasi HTML)
+ -------------------------------------------------
+ Semua jawaban berupa JSON:  {"ok":true,...}  atau  {"ok":false,"error":"..."}
+ Semua aksi (bukan hanya submit) boleh dikirim lewat POST dengan "token" di dalam
+ isi JSON, jadi token tidak muncul di alamat (URL). Aplikasi memakai cara ini.
+
+ GET  URL?action=ping
+        -> {ok, app, version, configured, tokenOk}      (tanpa token juga boleh;
+           tambahkan &token=... untuk mengecek token)
+ GET  URL?action=dataset&tim=3&token=...
+        -> {ok, tim, count, rows:[{r,bin,item,cat,sis,fisik,status,temuan,
+                                   nama,ts,id}]}
+           r = nomor baris di sheet (dikirim balik saat submit)
+ GET  URL?action=status&token=...
+        -> {ok, tims:[{tim,exists,rows,filled,left,temuan,temuanQty,names}]}
+ GET  URL?action=petugas&token=...
+        -> {ok, petugas:["Nama 1","Nama 2",...]}   (dari tab PETUGAS, kolom A)
+ POST URL      (body = teks JSON)
+        {"token":"...","action":"submit","tim":3,"nama":"Sari",
+         "rows":[{"r":2,"bin":"A1.1","item":"KAOS A","fisik":120,
+                  "status":"EXISTING","ts":"2026-12-30T09:15:00"}],
+         "temuan":[{"id":"k3x9a1","bin":"A1.9","item":"KAOS X",
+                    "cat":"KIDS","fisik":4,"ts":"2026-12-30T09:20:00"}],
+         "hapus":["k9z1"]}
+        -> {ok, tim, updated, cleared, temuanUpdated, appended, deleted, missing[],
+            invalid[], conflictCount, conflicts[], at}
+   Aturan submit:
+   - Baris dicocokkan lewat "r" (kalau BIN+ITEM di baris itu masih sama),
+     jika tidak cocok dicari lewat BIN+ITEM. Tidak ketemu -> masuk "missing".
+   - fisik kosong/null DIABAIKAN (tidak menghapus hitungan orang lain).
+     Untuk menghapus sengaja: kirim {"fisik":null,"clear":true}.
+   - Item temuan di-"upsert" berdasarkan "id": id baru = baris baru di bagian
+     bawah tab; id yang sudah ada = diperbarui (tidak dobel).
+   - "hapus" = daftar id item temuan yang dihapus di aplikasi. Barisnya ikut
+     dihapus dari tab (hanya baris BARANG TEMUAN dengan ID APP itu).
+   - Terakhir menulis yang menang. Bila nilai lama berbeda, dicatat di
+     "conflicts" (maks 30) supaya aplikasi bisa memberi tahu petugas.
+
+ CATATAN UNTUK APLIKASI HTML (CORS)
+ ----------------------------------
+ Apps Script tidak menjawab preflight CORS. Kirim POST dengan
+   fetch(URL, {method:"POST", body: JSON.stringify(data)})
+ TANPA header Content-Type: application/json (biarkan default text/plain).
+ Jawaban tetap bisa dibaca dari file:// maupun dari alamat web.
+=====================================================================
+*/
+
+var VERSION = '1.1.0';
+var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
+
+var CFG = {
+  TOKEN: DEFAULT_TOKEN,          // <<< WAJIB DIGANTI
+  SPREADSHEET_ID: '',            // kosong = sheet tempat script ini ditempel.
+                                 // Isi ID (teks antara /d/ dan /edit di URL sheet) bila perlu.
+  TIM_MAX: 10,                   // TIM 1 - TIM 10
+  TAB_PREFIX: 'TIM ',            // nama tab: "TIM 1", "TIM 2", ...
+  HEADER_ROW: 1,                 // baris judul kolom
+  STATUS_EXISTING: 'EXISTING',
+  STATUS_TEMUAN: 'BARANG TEMUAN',
+  PETUGAS_SHEET: 'PETUGAS',      // opsional: nama petugas di kolom A (mulai baris 2)
+  LOG_SHEET: 'LOG_APP',          // catatan setiap kiriman dari aplikasi ('' = tidak dicatat)
+  MAX_ROWS_PER_REQUEST: 3000
+};
+
+// nama judul kolom yang dikenali (huruf besar; urutan kolom bebas)
+var HEADERS = {
+  BIN:    ['BIN', 'LOKASI', 'LOC'],
+  ITEM:   ['ITEM', 'SKU', 'NAMA ITEM'],
+  CAT:    ['CATEGORY', 'KATEGORI'],
+  SIS:    ['QTY SISTEM', 'QTY SYSTEM', 'SISTEM'],
+  FISIK:  ['QTY FISIK', 'FISIK'],
+  SEL:    ['SELISIH'],
+  STATUS: ['STATUS'],
+  NAMA:   ['NAMA', 'PETUGAS', 'DIISI OLEH'],
+  WAKTU:  ['WAKTU', 'TIMESTAMP', 'DIISI PADA'],
+  ID:     ['ID APP']
+};
+var LABEL = { BIN: 'BIN', ITEM: 'ITEM', FISIK: 'QTY FISIK' };
+var NEW_TAB_HEAD = ['BIN', 'ITEM', 'CATEGORY', 'QTY SISTEM', 'QTY FISIK', 'SELISIH', 'STATUS', 'NAMA', 'WAKTU', 'ID APP'];
+
+/* ===================================================================
+   PINTU MASUK WEB APP
+   =================================================================== */
+function doGet(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    var act = String(p.action || 'ping').toLowerCase();
+    if (act === 'submit') throw new Error('Aksi submit harus lewat POST.');
+    return json_(handle_(act, p));
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    var raw = e && e.postData ? e.postData.contents : '';
+    var p;
+    try { p = JSON.parse(raw || '{}'); } catch (x) { throw new Error('Isi kiriman bukan JSON yang valid.'); }
+    return json_(handle_(String(p.action || '').toLowerCase(), p));
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function handle_(act, p) {
+  if (act === 'ping') {
+    var configured = !!CFG.TOKEN && CFG.TOKEN !== DEFAULT_TOKEN;
+    return { ok: true, app: 'GRAND SO 2026', version: VERSION, configured: configured,
+             tokenOk: configured && String(p.token || '') === CFG.TOKEN };
+  }
+  checkToken_(p.token);
+  if (act === 'dataset') return actionDataset_(p);
+  if (act === 'status') return actionStatus_();
+  if (act === 'petugas') return actionPetugas_();
+  if (act === 'submit') return withLock_(function () { return actionSubmit_(p); });
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, submit.');
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function checkToken_(t) {
+  if (!CFG.TOKEN || CFG.TOKEN === DEFAULT_TOKEN) throw new Error('TOKEN di script belum diganti. Ubah CFG.TOKEN lalu deploy versi baru.');
+  if (String(t || '') !== CFG.TOKEN) throw new Error('Token salah.');
+}
+
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Server sedang sibuk, coba lagi sebentar lagi.');
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+
+/* ===================================================================
+   AKSI: DATASET  (tarik data satu TIM)
+   =================================================================== */
+function actionDataset_(p) {
+  var tim = parseTim_(p.tim), t = openTab_(tim, false);
+  var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true);
+  var sis = readCol_(t, 'SIS', false), fis = readCol_(t, 'FISIK', false), sta = readCol_(t, 'STATUS', true);
+  var nam = readCol_(t, 'NAMA', true), wak = readCol_(t, 'WAKTU', true), idc = readCol_(t, 'ID', true);
+  var rows = [];
+  for (var i = 0; i < t.n; i++) {
+    var b = clean_(bin[i]), it = clean_(item[i]);
+    if (!b && !it) continue;
+    var st = /TEMUAN/i.test(String(sta[i])) ? CFG.STATUS_TEMUAN : CFG.STATUS_EXISTING;
+    var f = toInt_(fis[i]);
+    rows.push({
+      r: t.first + i, bin: b, item: it, cat: clean_(cat[i]),
+      sis: toInt_(sis[i]) || 0, fisik: f === null ? null : f,
+      status: st, temuan: st === CFG.STATUS_TEMUAN,
+      nama: clean_(nam[i]), ts: clean_(wak[i]).replace(' ', 'T'), id: clean_(idc[i])
+    });
+  }
+  return { ok: true, tim: tim, count: rows.length, rows: rows };
+}
+
+/* ===================================================================
+   AKSI: STATUS  (progres semua TIM)
+   =================================================================== */
+function actionStatus_() {
+  var out = [];
+  for (var tim = 1; tim <= CFG.TIM_MAX; tim++) {
+    if (!findTab_(tim)) { out.push({ tim: tim, exists: false }); continue; }
+    try {
+      var t = openTab_(tim, false);
+      var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), fis = readCol_(t, 'FISIK', false);
+      var sta = readCol_(t, 'STATUS', true), nam = readCol_(t, 'NAMA', true);
+      var o = { tim: tim, exists: true, rows: 0, filled: 0, left: 0, temuan: 0, temuanQty: 0, names: [] }, seen = {};
+      for (var i = 0; i < t.n; i++) {
+        if (!clean_(bin[i]) && !clean_(item[i])) continue;
+        var f = toInt_(fis[i]), isT = /TEMUAN/i.test(String(sta[i]));
+        if (isT) { o.temuan++; o.temuanQty += f || 0; } else { o.rows++; if (f !== null) o.filled++; }
+        var nm = clean_(nam[i]); if (nm && f !== null && !seen[nm]) { seen[nm] = true; o.names.push(nm); }
+      }
+      o.left = o.rows - o.filled;
+      out.push(o);
+    } catch (err) {
+      out.push({ tim: tim, exists: true, error: String(err.message || err) });
+    }
+  }
+  return { ok: true, tims: out };
+}
+
+/* ===================================================================
+   AKSI: PETUGAS  (daftar nama dari tab PETUGAS)
+   =================================================================== */
+function actionPetugas_() {
+  var sh = CFG.PETUGAS_SHEET ? ss_().getSheetByName(CFG.PETUGAS_SHEET) : null;
+  if (!sh || sh.getLastRow() < 2) return { ok: true, petugas: [] };
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues(), out = [], seen = {};
+  for (var i = 0; i < v.length; i++) { var n = clean_(v[i][0]); if (n && !seen[n.toUpperCase()]) { seen[n.toUpperCase()] = true; out.push(n); } }
+  return { ok: true, petugas: out };
+}
+
+/* ===================================================================
+   AKSI: SUBMIT  (tulis hasil hitung + item temuan ke sheet)
+   =================================================================== */
+function actionSubmit_(p) {
+  var tim = parseTim_(p.tim), nama = clean_(p.nama);
+  if (!nama) throw new Error('Nama petugas wajib diisi.');
+  var rows = Array.isArray(p.rows) ? p.rows : [], tem = Array.isArray(p.temuan) ? p.temuan : [];
+  if (rows.length + tem.length > CFG.MAX_ROWS_PER_REQUEST) throw new Error('Terlalu banyak baris dalam satu kiriman (maks ' + CFG.MAX_ROWS_PER_REQUEST + ').');
+
+  var t = openTab_(tim, true), C = t.col, n = t.n, now = nowStr_();
+  var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true);
+  var fis = readCells_(t, 'FISIK'), sta = C.STATUS ? readCells_(t, 'STATUS') : null, sel = C.SEL ? readCells_(t, 'SEL') : null;
+  var nam = readCells_(t, 'NAMA'), wak = readCells_(t, 'WAKTU'), idc = readCol_(t, 'ID', true);
+
+  var keyMap = {}, idMap = {}, lastData = -1, i;
+  for (i = 0; i < n; i++) {
+    var b = norm_(bin[i]), it = norm_(item[i]);
+    if (b || it) { lastData = i; var kk = b + '|' + it; (keyMap[kk] = keyMap[kk] || []).push(i); }
+    var id0 = clean_(idc[i]); if (id0) idMap[id0] = i;
+  }
+
+  var res = { ok: true, tim: tim, updated: 0, cleared: 0, temuanUpdated: 0, appended: 0, deleted: 0,
+              missing: [], invalid: [], conflicts: [], conflictCount: 0, at: now };
+  var used = {}, touched = [], edits = [], addList = [], seenNew = {};
+
+  // ---- 1. baris dataset
+  rows.forEach(function (x, k) {
+    x = x || {};
+    var key = norm_(x.bin) + '|' + norm_(x.item), idx = -1, r = parseInt(x.r, 10);
+    if (r >= t.first) {
+      var j = r - t.first;
+      if (j < n && !used[j] && norm_(bin[j]) + '|' + norm_(item[j]) === key) idx = j;
+    }
+    if (idx < 0) {
+      var q = keyMap[key] || [];
+      for (var m = 0; m < q.length; m++) if (!used[q[m]]) { idx = q[m]; break; }
+    }
+    if (idx < 0) { if (res.missing.length < 500) res.missing.push({ bin: clean_(x.bin), item: clean_(x.item) }); return; }
+    var empty = (x.fisik === null || x.fisik === undefined || x.fisik === '');
+    if (empty && x.clear !== true) return;                     // tidak ada hitungan -> abaikan
+    used[idx] = true;
+    if (empty) {                                               // hapus sengaja
+      fis[idx] = ''; nam[idx] = ''; wak[idx] = ''; touched.push(idx); res.cleared++; return;
+    }
+    var v = toIntStrict_(x.fisik);
+    if (v === null) { used[idx] = false; if (res.invalid.length < 500) res.invalid.push({ bin: clean_(x.bin), item: clean_(x.item), why: 'QTY FISIK harus bilangan bulat >= 0' }); return; }
+    noteConflict_(res, fis[idx], v, nam[idx], bin[idx], item[idx]);
+    fis[idx] = v; nam[idx] = clean_(x.nama) || nama; wak[idx] = tsStr_(x.ts, now);
+    if (sta) {
+      var s = statusOf_(x.status);
+      sta[idx] = s || (clean_(sta[idx]) ? sta[idx] : CFG.STATUS_EXISTING);
+    }
+    touched.push(idx); res.updated++;
+  });
+
+  // ---- 2. item temuan (upsert berdasarkan id)
+  tem.forEach(function (x) {
+    x = x || {};
+    var id = clean_(x.id), b2 = norm_(x.bin), i2 = norm_(x.item), c2 = norm_(x.cat), v = toIntStrict_(x.fisik);
+    var why = !id ? 'id kosong' : !b2 ? 'BIN kosong' : !i2 ? 'ITEM kosong' : v === null ? 'QTY FISIK harus bilangan bulat >= 0' : '';
+    if (why) { if (res.invalid.length < 500) res.invalid.push({ bin: b2, item: i2, why: why }); return; }
+    if (idMap.hasOwnProperty(id)) {
+      var idx = idMap[id];
+      noteConflict_(res, fis[idx], v, nam[idx], b2, i2);
+      fis[idx] = v; nam[idx] = clean_(x.nama) || nama; wak[idx] = tsStr_(x.ts, now);
+      if (sta) sta[idx] = CFG.STATUS_TEMUAN;
+      edits.push({ i: idx, bin: b2, item: i2, cat: c2 });
+      touched.push(idx); res.temuanUpdated++;
+    } else if (!seenNew[id]) {
+      seenNew[id] = true;
+      addList.push({ id: id, bin: b2, item: i2, cat: c2, v: v, nama: clean_(x.nama) || nama, ts: tsStr_(x.ts, now) });
+    }
+  });
+
+  // ---- 3. tulis perubahan ke baris yang sudah ada
+  if (touched.length) {
+    var i0 = Math.min.apply(null, touched), i1 = Math.max.apply(null, touched);
+    if (sel) for (i = 0; i < touched.length; i++) { var ti = touched[i]; if (String(sel[ti]).charAt(0) !== '=') sel[ti] = selFormula_(t, t.first + ti); }
+    writeCells_(t, 'FISIK', fis, i0, i1);
+    if (sta) writeCells_(t, 'STATUS', sta, i0, i1);
+    writeCells_(t, 'NAMA', nam, i0, i1);
+    writeCells_(t, 'WAKTU', wak, i0, i1);
+    if (sel) writeCells_(t, 'SEL', sel, i0, i1);
+  }
+  edits.forEach(function (ed) {                                // koreksi BIN/ITEM/CATEGORY item temuan
+    var row = t.first + ed.i;
+    if (norm_(bin[ed.i]) !== ed.bin) putText_(t, 'BIN', row, ed.bin);
+    if (norm_(item[ed.i]) !== ed.item) putText_(t, 'ITEM', row, ed.item);
+    if (C.CAT && ed.cat && norm_(cat[ed.i]) !== ed.cat) putText_(t, 'CAT', row, ed.cat);
+  });
+
+  // ---- 4. tambah item temuan baru di bawah data terakhir
+  if (addList.length) {
+    var start = t.first + lastData + 1, cnt = addList.length, need = start + cnt - 1;
+    if (t.sheet.getMaxRows() < need) t.sheet.insertRowsAfter(t.sheet.getMaxRows(), need - t.sheet.getMaxRows());
+    ['BIN', 'ITEM', 'CAT', 'STATUS', 'NAMA', 'WAKTU', 'ID'].forEach(function (c) { if (C[c]) t.sheet.getRange(start, C[c], cnt, 1).setNumberFormat('@'); });
+    var put = function (c, fn) { if (C[c]) t.sheet.getRange(start, C[c], cnt, 1).setValues(addList.map(function (a, j) { return [fn(a, j)]; })); };
+    put('BIN', function (a) { return a.bin; });
+    put('ITEM', function (a) { return a.item; });
+    put('CAT', function (a) { return a.cat; });
+    put('SIS', function () { return 0; });
+    put('FISIK', function (a) { return a.v; });
+    put('SEL', function (a, j) { return selFormula_(t, start + j); });
+    put('STATUS', function () { return CFG.STATUS_TEMUAN; });
+    put('NAMA', function (a) { return a.nama; });
+    put('WAKTU', function (a) { return a.ts; });
+    put('ID', function (a) { return a.id; });
+    res.appended = cnt;
+  }
+
+  // ---- 5. hapus item temuan (berdasarkan id), dari bawah ke atas supaya nomor baris tidak bergeser
+  var hapus = Array.isArray(p.hapus) ? p.hapus : [], inTem = {}, delIdx = [];
+  tem.forEach(function (x) { if (x && x.id) inTem[clean_(x.id)] = true; });
+  hapus.forEach(function (id) {
+    id = clean_(id);
+    if (!id || inTem[id] || !idMap.hasOwnProperty(id)) return;
+    var j = idMap[id];
+    if (sta && !/TEMUAN/i.test(String(sta[j]))) return;          // hanya baris BARANG TEMUAN
+    if (delIdx.indexOf(j) < 0) delIdx.push(j);
+  });
+  delIdx.sort(function (a, b) { return b - a; });
+  delIdx.forEach(function (j) {
+    var row = t.first + j;
+    if (t.sheet.getMaxRows() > CFG.HEADER_ROW + 1) t.sheet.deleteRow(row);
+    else t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).clearContent();
+  });
+  res.deleted = delIdx.length;
+
+  logSubmit_(tim, nama, res);
+  return res;
+}
+
+function noteConflict_(res, old, now, oldNama, bin, item) {
+  if (old === '' || old === null || old === undefined || String(old).charAt(0) === '=') return;
+  if (Number(old) === now) return;
+  res.conflictCount++;
+  if (res.conflicts.length < 30) res.conflicts.push({ bin: clean_(bin), item: clean_(item), lama: Number(old), baru: now, oleh: clean_(oldNama) });
+}
+
+function logSubmit_(tim, nama, res) {
+  if (!CFG.LOG_SHEET) return;
+  try {
+    var book = ss_(), sh = book.getSheetByName(CFG.LOG_SHEET);
+    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 9).setValues([['WAKTU', 'TIM', 'PETUGAS', 'DIPERBARUI', 'TEMUAN BARU', 'TEMUAN DIUBAH', 'TIDAK DITEMUKAN', 'BEDA DENGAN SEBELUMNYA', 'TEMUAN DIHAPUS']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    sh.appendRow([res.at, 'TIM ' + tim, nama, res.updated + res.cleared, res.appended, res.temuanUpdated, res.missing.length, res.conflictCount, res.deleted]);
+  } catch (e) { /* log tidak boleh menggagalkan kiriman */ }
+}
+
+/* ===================================================================
+   PEMBANTU: SHEET, KOLOM, BACA/TULIS
+   =================================================================== */
+function ss_() {
+  if (CFG.SPREADSHEET_ID) return SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+  var s = SpreadsheetApp.getActiveSpreadsheet();
+  if (!s) throw new Error('Spreadsheet tidak ditemukan. Isi CFG.SPREADSHEET_ID di script.');
+  return s;
+}
+
+function parseTim_(v) {
+  var n = parseInt(String(v == null ? '' : v).replace(/\D/g, ''), 10);
+  if (!n || n < 1 || n > CFG.TIM_MAX) throw new Error('TIM harus 1 sampai ' + CFG.TIM_MAX + '.');
+  return n;
+}
+
+function findTab_(tim) {
+  var want = norm_(CFG.TAB_PREFIX).replace(/\s/g, '') + tim, all = ss_().getSheets();
+  for (var i = 0; i < all.length; i++) if (norm_(all[i].getName()).replace(/\s/g, '') === want) return all[i];
+  return null;
+}
+
+function mapCols_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var head = sheet.getRange(CFG.HEADER_ROW, 1, 1, lastCol).getDisplayValues()[0].map(norm_), col = {};
+  Object.keys(HEADERS).forEach(function (k) {
+    for (var i = 0; i < head.length; i++) if (HEADERS[k].indexOf(head[i]) >= 0) { col[k] = i + 1; break; }
+  });
+  return col;
+}
+
+function openTab_(tim, addHelpers) {
+  var sheet = findTab_(tim);
+  if (!sheet) throw new Error('Tab "' + CFG.TAB_PREFIX + tim + '" tidak ditemukan di spreadsheet. Jalankan fungsi setup.');
+  var col = mapCols_(sheet), miss = [];
+  ['BIN', 'ITEM', 'FISIK'].forEach(function (k) { if (!col[k]) miss.push(LABEL[k]); });
+  if (miss.length) throw new Error('Tab "' + sheet.getName() + '": kolom ' + miss.join(', ') + ' tidak ada di baris ' + CFG.HEADER_ROW + '.');
+  if (addHelpers) col = ensureHelpers_(sheet, col);
+  return { sheet: sheet, col: col, first: CFG.HEADER_ROW + 1, n: Math.max(0, sheet.getLastRow() - CFG.HEADER_ROW) };
+}
+
+function ensureHelpers_(sheet, col) {
+  var names = { NAMA: 'NAMA', WAKTU: 'WAKTU', ID: 'ID APP' };
+  ['NAMA', 'WAKTU', 'ID'].forEach(function (k) {
+    if (col[k]) return;
+    var c = sheet.getLastColumn() + 1;
+    sheet.getRange(CFG.HEADER_ROW, c).setValue(names[k]).setFontWeight('bold');
+    sheet.getRange(CFG.HEADER_ROW + 1, c, Math.max(sheet.getMaxRows() - CFG.HEADER_ROW, 1), 1).setNumberFormat('@');
+    col[k] = c;
+  });
+  return col;
+}
+
+function blanks_(n) { var a = []; for (var i = 0; i < n; i++) a.push(''); return a; }
+
+function readCol_(t, k, display) {
+  if (!t.col[k] || t.n < 1) return blanks_(t.n);
+  var rg = t.sheet.getRange(t.first, t.col[k], t.n, 1), v = display ? rg.getDisplayValues() : rg.getValues(), out = [];
+  for (var i = 0; i < v.length; i++) out.push(v[i][0]);
+  return out;
+}
+
+// nilai sel; kalau selnya rumus, yang diambil teks rumusnya (supaya rumus tidak hilang saat ditulis balik)
+function readCells_(t, k) {
+  if (!t.col[k] || t.n < 1) return blanks_(t.n);
+  var rg = t.sheet.getRange(t.first, t.col[k], t.n, 1), v = rg.getValues(), f = rg.getFormulas(), out = [];
+  for (var i = 0; i < v.length; i++) out.push(f[i][0] ? f[i][0] : v[i][0]);
+  return out;
+}
+
+function writeCells_(t, k, cells, i0, i1) {
+  if (!t.col[k] || i0 > i1) return;
+  var out = [];
+  for (var i = i0; i <= i1; i++) out.push([cells[i]]);
+  t.sheet.getRange(t.first + i0, t.col[k], i1 - i0 + 1, 1).setValues(out);
+}
+
+function putText_(t, k, row, val) {
+  var rg = t.sheet.getRange(row, t.col[k]); rg.setNumberFormat('@'); rg.setValue(val);
+}
+
+function colLetter_(c) {
+  var s = '';
+  while (c > 0) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); }
+  return s;
+}
+
+function selFormula_(t, row) {
+  var E = colLetter_(t.col.FISIK) + row;
+  if (t.col.SIS) { var D = colLetter_(t.col.SIS) + row; return '=IF(' + E + '="","",' + E + '-' + D + ')'; }
+  return '=IF(' + E + '="","",' + E + ')';
+}
+
+/* ===================================================================
+   PEMBANTU: TEKS & ANGKA
+   =================================================================== */
+function clean_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+function norm_(s) { return clean_(s).toUpperCase(); }
+
+// angka dari sel sheet (angka asli atau teks); selain itu null
+function toInt_(v) {
+  if (typeof v === 'number') return isFinite(v) ? Math.round(v) : null;
+  var s = clean_(v);
+  if (s === '') return null;
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^-?\d+$/.test(s) ? parseInt(s, 10) : null;
+}
+
+// angka dari aplikasi: bilangan bulat >= 0, selain itu null
+function toIntStrict_(v) {
+  if (typeof v === 'number') return (isFinite(v) && v >= 0 && Math.floor(v) === v) ? v : null;
+  var s = clean_(v);
+  return /^\d+$/.test(s) ? parseInt(s, 10) : null;
+}
+
+function statusOf_(s) {
+  var t = clean_(s);
+  if (!t) return '';
+  return /TEMUAN/i.test(t) ? CFG.STATUS_TEMUAN : CFG.STATUS_EXISTING;
+}
+
+function nowStr_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'); }
+
+function tsStr_(ts, fallback) {
+  var m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?/.exec(clean_(ts));
+  return m ? (m[1] + ' ' + m[2] + (m[3] || ':00')) : fallback;
+}
+
+/* ===================================================================
+   MENU DI GOOGLE SHEET + SETUP
+   =================================================================== */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('GRAND SO 2026')
+      .addItem('Siapkan sheet (setup)', 'setup')
+      .addItem('Cek progres semua TIM', 'menuProgres')
+      .addItem('Tampilkan URL web app', 'menuUrl')
+      .addToUi();
+  } catch (e) { }
+}
+
+function setup() {
+  var book = ss_(), msg = [], tim;
+  for (tim = 1; tim <= CFG.TIM_MAX; tim++) {
+    var sh = findTab_(tim);
+    if (!sh) {
+      sh = book.insertSheet(CFG.TAB_PREFIX + tim);
+      sh.getRange(1, 1, 1, NEW_TAB_HEAD.length).setValues([NEW_TAB_HEAD]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      [1, 2, 3, 7, 8, 9, 10].forEach(function (c) { sh.getRange(2, c, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@'); });
+      msg.push('Tab dibuat: ' + sh.getName());
+    } else {
+      var col = mapCols_(sh), miss = [];
+      ['BIN', 'ITEM', 'FISIK'].forEach(function (k) { if (!col[k]) miss.push(LABEL[k]); });
+      if (miss.length) { msg.push('PERIKSA tab "' + sh.getName() + '": kolom ' + miss.join(', ') + ' tidak ditemukan di baris 1'); continue; }
+      var before = JSON.stringify(col); ensureHelpers_(sh, col);
+      msg.push('Tab ' + sh.getName() + (before === JSON.stringify(col) ? ': sudah siap' : ': kolom bantu NAMA/WAKTU/ID APP ditambahkan'));
+    }
+  }
+  if (CFG.PETUGAS_SHEET && !book.getSheetByName(CFG.PETUGAS_SHEET)) {
+    var pt = book.insertSheet(CFG.PETUGAS_SHEET); pt.getRange(1, 1).setValue('NAMA PETUGAS').setFontWeight('bold'); msg.push('Tab dibuat: ' + CFG.PETUGAS_SHEET + ' (isi nama petugas di kolom A)');
+  }
+  if (CFG.LOG_SHEET && !book.getSheetByName(CFG.LOG_SHEET)) {
+    var lg = book.insertSheet(CFG.LOG_SHEET);
+    lg.getRange(1, 1, 1, 9).setValues([['WAKTU', 'TIM', 'PETUGAS', 'DIPERBARUI', 'TEMUAN BARU', 'TEMUAN DIUBAH', 'TIDAK DITEMUKAN', 'BEDA DENGAN SEBELUMNYA', 'TEMUAN DIHAPUS']]).setFontWeight('bold'); lg.setFrozenRows(1);
+    msg.push('Tab dibuat: ' + CFG.LOG_SHEET);
+  }
+  if (CFG.TOKEN === DEFAULT_TOKEN) msg.push('\nPENTING: CFG.TOKEN belum diganti. Ganti dulu sebelum Deploy.');
+  showMsg_('Setup GRAND SO 2026', msg.join('\n'));
+  return msg;
+}
+
+function menuProgres() {
+  var r = actionStatus_(), lines = r.tims.map(function (o) {
+    if (!o.exists) return 'TIM ' + o.tim + ': tab tidak ada';
+    if (o.error) return 'TIM ' + o.tim + ': ' + o.error;
+    return 'TIM ' + o.tim + ': ' + o.filled + '/' + o.rows + ' terisi, temuan ' + o.temuan + (o.names.length ? '  (' + o.names.join(', ') + ')' : '');
+  });
+  showMsg_('Progres hitung', lines.join('\n'));
+}
+
+function menuUrl() {
+  var url = ''; try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { }
+  showMsg_('URL web app', url ? url + '\n\nTes: ' + url + '?action=ping' : 'Belum ada deployment. Pilih Deploy > Deployment baru > Aplikasi web.');
+}
+
+function showMsg_(title, text) {
+  try { var ui = SpreadsheetApp.getUi(); ui.alert(title, text, ui.ButtonSet.OK); }
+  catch (e) { Logger.log(title + '\n' + text); }
+}
