@@ -28,9 +28,24 @@ Penghubung menambahkan sendiri kolom `NAMA`, `WAKTU`, dan `ID APP`.
 5. **Deploy > Deployment baru > Aplikasi web**: jalankan sebagai **Saya**, akses **Siapa saja**.
 6. Salin URL yang berakhiran `/exec`.
 
-## Sambungkan aplikasi
+## Pasang di Vercel (disarankan)
 
-Buka `index.html`, klik **Sheet: atur** di kanan atas, isi URL web app dan token, lalu **Simpan & tes koneksi**. Cukup sekali di tiap perangkat.
+1. Impor repo ini di Vercel (Framework Preset: **Other**, tanpa build command).
+2. Isi **Environment Variables**:
+
+| Nama | Isi |
+|---|---|
+| `APPS_SCRIPT_URL` | URL web app Apps Script (berakhiran /exec) |
+| `APPS_SCRIPT_TOKEN` | sama dengan CFG.TOKEN di Apps Script |
+| `APP_PIN` | PIN tim buatan sendiri, atau TANPA_PIN |
+
+3. Deploy. Petugas cukup membuka link, mengetik PIN sekali, lalu memilih Tim dan Nama.
+
+Paket Hobby Vercel hanya untuk pemakaian pribadi / non-komersial.
+
+## Tanpa Vercel
+
+Buka `index.html`, klik **Sheet: atur**, isi URL web app dan token, lalu **Simpan & tes koneksi**.
 
 ## Keamanan
 

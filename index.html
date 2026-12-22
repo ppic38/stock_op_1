@@ -470,7 +470,8 @@ function vMulai() {
   go.addEventListener('click', async () => {
     S.session = { tim, nama: inp.value.trim() }; if (!S.names.includes(S.session.nama)) S.names.push(S.session.nama);
     UI.q = ''; UI.f = 'all'; UI.cat = ''; UI.limit = 300; UI.lastBin = ''; touch();
-    if (syReady() && (S.demo || !dataRows(tim).length)) { go.disabled = true; go.textContent = `Mengambil dataset TIM ${tim}…`; await runSync('pull'); }
+    if ($('#sy-pin0')) await connectPin();
+    if (syReady() && (PROXY || S.demo || !dataRows(tim).length)) { go.disabled = true; go.textContent = `Mengambil dataset TIM ${tim}…`; await runSync('pull'); }
     location.hash = '#/hitung';
   });
   upd(); if (tim && !nama) inp.focus();
@@ -852,13 +853,32 @@ const SYNC_KEY = 'grandso2026.sync.v1';          // terpisah dari data: token ti
 const DEFAULT_URL = '';
 const SY_BATCH = 400;                            // baris per satu kiriman
 function loadSync() {
-  const d = { url: DEFAULT_URL, token: '', auto: false, last: null };
-  try { const j = JSON.parse(localStorage.getItem(SYNC_KEY)); if (j && typeof j === 'object') { if (typeof j.url === 'string' && j.url.trim()) d.url = j.url.trim(); d.token = String(j.token || ''); d.auto = !!j.auto; d.last = j.last || null; } } catch (e) { }
+  const d = { url: DEFAULT_URL, token: '', pin: '', auto: null, last: null };
+  try { const j = JSON.parse(localStorage.getItem(SYNC_KEY)); if (j && typeof j === 'object') { if (typeof j.url === 'string' && j.url.trim()) d.url = j.url.trim(); d.token = String(j.token || ''); d.pin = String(j.pin || ''); if (typeof j.auto === 'boolean') d.auto = j.auto; d.last = j.last || null; } } catch (e) { }
   return d;
 }
 let SY = loadSync(), syBusy = false, syState = 'idle', syErr = '', syMsg = '', syModal = null, syTimer = 0;
 function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) { } }
-const syReady = () => !!(SY.url && SY.token);
+const PROXY_PATH = 'api/sheet';
+let PROXY = null, proxyPending = /^https?:$/.test(location.protocol), autoT = 0;   // PROXY terisi bila dibuka dari Vercel
+const syReady = () => PROXY ? !!(PROXY.ready && (!PROXY.pinRequired || SY.pin)) : !!(SY.url && SY.token);
+const autoOn = () => SY.auto ?? !!PROXY;
+async function detectProxy() {
+  if (!proxyPending) return;
+  try { const j = await (await fetch(PROXY_PATH, { cache: 'no-store' })).json(); if (j && j.proxy) PROXY = j; } catch (e) { }
+  proxyPending = false; refreshSyncLine(); paintSync();
+  if (PROXY && syReady()) { await checkLink(); refreshSyncLine(); paintSync(); }   // PIN sudah tersimpan: pastikan token di Vercel cocok
+}
+async function checkLink() {
+  try {
+    const p = await api('ping', {}, 40000);
+    const salah = !p.configured ? 'TOKEN di Apps Script belum diisi.' : !p.tokenOk ? 'Token tidak cocok: APPS_SCRIPT_TOKEN di Vercel berbeda dengan CFG.TOKEN di Apps Script.' : '';
+    if (salah) throw new Error(salah);
+    syState = 'idle'; syErr = ''; return '';
+  } catch (e) { if (e.code !== 'PIN') { syState = 'fail'; syErr = e.message; } return e.message; }
+}
+function autoPush() { if (autoOn() && syReady() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }
+function queueAuto() { if (!autoOn() || !syReady()) return; clearTimeout(autoT); autoT = setTimeout(autoPush, 6000); }
 const manualRow = r => String(r.id).startsWith('sheet-');   // item temuan yang diketik langsung di sheet: hanya dibaca
 
 function needsSend(r) {
@@ -872,13 +892,13 @@ function pendingInfo() {
   return { n, err, del: S.tomb.length, total: n + S.tomb.length };
 }
 
-function scheduleSync() { if (!syTimer) syTimer = setTimeout(() => { syTimer = 0; paintSync(); }, 60); }
+function scheduleSync() { queueAuto(); if (!syTimer) syTimer = setTimeout(() => { syTimer = 0; paintSync(); }, 60); }
 function paintSync() {
   const b = $('#sync'); if (!b) return;
   const p = pendingInfo(), ready = syReady();
   const st = !ready ? 'off' : syBusy ? 'busy' : syState === 'fail' ? 'fail' : p.total ? 'pend' : p.err ? 'warn' : 'ok';
   b.className = 'syncb ' + st;
-  b.innerHTML = `<i></i><span>${{ off: 'Sheet: atur', busy: 'Menyinkron…', fail: 'Gagal', pend: 'Belum terkirim', warn: 'Perlu dicek', ok: 'Sheet' }[st]}</span>${ready && (p.total || p.err) ? `<b>${p.total || p.err}</b>` : ''}`;
+  b.innerHTML = `<i></i><span>${{ off: !PROXY ? 'Sheet: atur' : PROXY.ready ? 'Sheet: isi PIN' : 'Sheet: belum siap', busy: 'Menyinkron…', fail: 'Gagal', pend: 'Belum terkirim', warn: 'Perlu dicek', ok: 'Sheet' }[st]}</span>${ready && (p.total || p.err) ? `<b>${p.total || p.err}</b>` : ''}`;
   b.title = st === 'fail' ? syErr : st === 'warn' ? `${p.err} baris tidak diterima Sheet` : ready ? (p.total ? `${p.total} perubahan belum terkirim ke Google Sheet` : 'Sinkron Google Sheets') : 'Google Sheets belum diatur';
   for (const x of $$('[data-sy-main]')) { x.textContent = !ready ? 'Sambungkan Google Sheets' : syBusy ? 'Menyinkron…' : p.total ? `Sinkron ke Sheet (${p.total})` : 'Sinkron Sheet'; x.disabled = syBusy; }
   if (syModal) paintSyTop();
@@ -886,19 +906,20 @@ function paintSync() {
 
 /* --- komunikasi --- */
 async function api(action, body = {}, ms = 60000) {
-  const url = SY.url.trim();
-  if (!/^https?:\/\//i.test(url)) throw new Error('Alamat web app belum benar (harus diawali https://).');
+  const url = PROXY ? PROXY_PATH : SY.url.trim();
+  if (!PROXY && !/^https?:\/\//i.test(url)) throw new Error('Alamat web app belum benar (harus diawali https://).');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   let txt;
   try {
     // tanpa header Content-Type: permintaan tetap "sederhana" sehingga Apps Script tidak perlu CORS preflight
-    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action, token: SY.token })), signal: ctl.signal, redirect: 'follow' });
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action }, PROXY ? { pin: SY.pin } : { token: SY.token })), signal: ctl.signal, redirect: 'follow' });
     txt = await res.text();
   } catch (e) {
-    throw new Error(e && e.name === 'AbortError' ? `Server tidak menjawab dalam ${Math.round(ms / 1000)} detik.` : 'Tidak bisa menghubungi Google. Periksa internet dan alamat web app.');
+    throw new Error(e && e.name === 'AbortError' ? `Server tidak menjawab dalam ${Math.round(ms / 1000)} detik.` : PROXY ? 'Tidak bisa menghubungi server. Periksa internet.' : 'Tidak bisa menghubungi Google. Periksa internet dan alamat web app.');
   } finally { clearTimeout(timer); }
   let j;
   try { j = JSON.parse(txt); } catch (e) { throw new Error(/^\s*</.test(txt) ? 'Google menjawab halaman web, bukan data. Pastikan deployment "Yang memiliki akses" = Siapa saja.' : 'Jawaban server tidak dikenali.'); }
+  if (j && j.code === 'PIN') { SY.pin = ''; saveSync(); const e = new Error(j.error); e.code = 'PIN'; throw e; }
   if (!j || j.ok !== true) throw new Error((j && j.error) || 'Server menolak permintaan.');
   return j;
 }
@@ -1050,9 +1071,10 @@ async function runSync(kind, { silent = false } = {}) {
     SY.last = { at: nowISO(), text, conflictCount, conflicts }; saveSync();
     if (!silent || bad || conflictCount || warn) toast(text, bad || warn ? 'err' : conflictCount ? 'info' : '');
   } catch (e) {
-    if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast('Gagal sinkron: ' + e.message, 'err'); }
+    if (e.code === 'PIN') { if (!silent) { toast(e.message, 'err'); openSync(); } refreshSyncLine(); }
+    else if (!e.cancel) { syState = 'fail'; syErr = e.message; SY.last = { at: nowISO(), text: 'Gagal: ' + e.message + (parts.length ? ' (sebelumnya: ' + parts.join(' · ') + ')' : '') }; saveSync(); if (!silent) toast('Gagal sinkron: ' + e.message, 'err'); }
   } finally {
-    syBusy = false; syMsg = '';
+    syBusy = false; syMsg = ''; refreshSyncLine();
     if (pulled && ROUTE !== 'mulai') rerender(); else if (ROUTE !== 'mulai') paintKpis();
     paintSync();
   }
@@ -1060,7 +1082,7 @@ async function runSync(kind, { silent = false } = {}) {
 
 /* --- jendela sinkron --- */
 function syStatusHTML() {
-  return !syReady() ? '<span class="chip warn">Belum diatur</span> isi pengaturan di bawah'
+  return !syReady() ? `<span class="chip warn">Belum diatur</span> ${!PROXY ? 'isi pengaturan di bawah' : PROXY.ready ? 'isi PIN tim di bawah' : 'lengkapi pengaturan di Vercel'}`
     : syBusy ? `<span class="chip info">Menyinkron…</span> ${esc(syMsg)}`
       : syState === 'fail' ? `<span class="chip bad">Gagal</span> ${esc(syErr)}` : '<span class="chip ok">Siap</span>';
 }
@@ -1085,7 +1107,7 @@ async function testConn() {
   try {
     const p = await api('ping', {}, 40000);
     if (!p.configured) return say(`Script terhubung (v${esc(p.version)}), tetapi <b>TOKEN di script belum diganti</b>. Ganti <span class="mono">CFG.TOKEN</span>, simpan, lalu Deploy → Kelola deployment → pensil → Versi baru.`, 'bad');
-    if (!p.tokenOk) return say('Script terhubung, tetapi <b>token tidak cocok</b> dengan CFG.TOKEN di script.', 'bad');
+    if (!p.tokenOk) return say(PROXY ? 'Script terhubung, tetapi <b>APPS_SCRIPT_TOKEN di Vercel tidak sama</b> dengan CFG.TOKEN di script.' : 'Script terhubung, tetapi <b>token tidak cocok</b> dengan CFG.TOKEN di script.', 'bad');
     const st = await api('status', {}, 90000);
     const have = st.tims.filter(t => t.exists), miss = st.tims.filter(t => !t.exists);
     let html = `<b>Tersambung ✓</b> (script v${esc(p.version)}). Tab ditemukan: ${have.length ? have.map(t => `TIM ${t.tim} (${t.error ? 'perlu diperiksa' : fmt(t.rows) + ' baris'})`).join(', ') : 'belum ada'}.`;
@@ -1093,43 +1115,68 @@ async function testConn() {
     if (parseFloat(p.version) < 1.1) html += ' <b>Script masih versi lama</b>: perbarui ke v1.1 agar hapus item temuan ikut ke Sheet.';
     say(html, 'ok'); syState = 'idle'; syErr = '';
     try { const pt = await api('petugas', {}, 30000); if (pt.petugas.length) { S.petugas = pt.petugas; touch(true); say(html + ` Daftar petugas diambil (${fmt(pt.petugas.length)} nama).`, 'ok'); } } catch (e) { }
-    paintSync(); if (ROUTE === 'mulai') route();
-  } catch (e) { say(esc(e.message), 'bad'); }
+    paintSync(); refreshSyncLine();
+  } catch (e) { say(esc(e.message), 'bad'); paintSync(); refreshSyncLine(); }
 }
 function openSync() {
   if (syModal) return;
   const m = openModal({
     title: 'Sinkron Google Sheets',
     body: `<div id="sy-top"></div>
-      <details class="sy-set" ${syReady() ? '' : 'open'}><summary>Pengaturan sambungan</summary><div class="in">
-        <label class="fld"><span>Alamat web app (URL /exec)</span><input id="sy-url" placeholder="https://script.google.com/macros/s/…/exec" class="mono" style="font-size:12px" value="${esc(SY.url)}" autocomplete="off" spellcheck="false"></label>
-        <label class="fld"><span>Token <small>(sama dengan CFG.TOKEN di Apps Script)</small></span><div style="display:flex;gap:6px"><input id="sy-tok" type="password" style="flex:1" value="${esc(SY.token)}" autocomplete="off" spellcheck="false"><button class="btn" type="button" data-sy="eye">Lihat</button></div></label>
-        <label class="kp" style="margin-bottom:12px"><input type="checkbox" id="sy-auto" ${SY.auto ? 'checked' : ''}> Kirim otomatis tiap 1 menit bila ada yang belum terkirim</label>
-        <div class="acts"><button class="btn pri" data-sy="save">Simpan &amp; tes koneksi</button><button class="btn" data-sy="forget">Hapus token dari perangkat ini</button></div>
+      <details class="sy-set" ${syReady() ? '' : 'open'}><summary>${PROXY ? 'Sambungan (lewat Vercel)' : 'Pengaturan sambungan'}</summary><div class="in">
+        ${PROXY ? `${PROXY.ready ? '' : `<div class="hint bad" style="margin-bottom:8px">Belum lengkap di Vercel: ${esc((PROXY.missing || []).join(', '))}. Isi di Settings → Environment Variables, lalu Redeploy.</div>`}
+        ${PROXY.pinRequired ? `<label class="fld"><span>PIN tim</span><input id="sy-pin" type="password" value="${esc(SY.pin)}" autocomplete="off"></label>` : ''}` : `<label class="fld"><span>Alamat web app (URL /exec)</span><input id="sy-url" placeholder="https://script.google.com/macros/s/…/exec" class="mono" style="font-size:12px" value="${esc(SY.url)}" autocomplete="off" spellcheck="false"></label>
+        <label class="fld"><span>Token <small>(sama dengan CFG.TOKEN di Apps Script)</small></span><div style="display:flex;gap:6px"><input id="sy-tok" type="password" style="flex:1" value="${esc(SY.token)}" autocomplete="off" spellcheck="false"><button class="btn" type="button" data-sy="eye">Lihat</button></div></label>`}
+        <label class="kp" style="margin-bottom:12px"><input type="checkbox" id="sy-auto" ${autoOn() ? 'checked' : ''}> Kirim otomatis ke Sheet beberapa detik setelah mengisi</label>
+        <div class="acts"><button class="btn pri" data-sy="save">Simpan &amp; tes koneksi</button>${!PROXY ? '<button class="btn" data-sy="forget">Hapus token dari perangkat ini</button>' : PROXY.pinRequired ? '<button class="btn" data-sy="forget">Hapus PIN dari perangkat ini</button>' : ''}</div>
         <div id="sy-test" class="hint" style="margin-top:10px"></div></div></details>`,
     foot: '<button class="btn" data-close>Tutup</button>',
     onClose: () => { syModal = null; }
   });
   syModal = m; paintSyTop();
-  m.root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#sy-url,#sy-tok')) { e.preventDefault(); $('[data-sy="save"]', m.root).click(); } });
+  m.root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#sy-url,#sy-tok,#sy-pin')) { e.preventDefault(); $('[data-sy="save"]', m.root).click(); } });
   m.root.addEventListener('click', e => {
     const b = e.target.closest('[data-sy]'); if (!b) return;
     const a = b.dataset.sy, tok = $('#sy-tok', m.root);
     if (a === 'eye') { tok.type = tok.type === 'password' ? 'text' : 'password'; b.textContent = tok.type === 'password' ? 'Lihat' : 'Sembunyikan'; }
+    else if (a === 'save' && PROXY) {
+      const pinEl = $('#sy-pin', m.root); if (pinEl) SY.pin = pinEl.value.trim(); SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
+      if (PROXY.pinRequired && !SY.pin) { const o = $('#sy-test', m.root); o.className = 'hint bad'; o.textContent = 'Isi PIN tim dulu.'; return; }
+      testConn();
+    }
     else if (a === 'save') {
       SY.url = $('#sy-url', m.root).value.trim() || DEFAULT_URL; SY.token = tok.value.trim(); SY.auto = $('#sy-auto', m.root).checked; saveSync(); syState = 'idle'; syErr = ''; paintSync();
       if (!SY.token) { const o = $('#sy-test', m.root); o.className = 'hint bad'; o.textContent = 'Isi token dulu.'; return; }
       testConn();
     }
-    else if (a === 'forget') { SY.token = ''; tok.value = ''; saveSync(); paintSync(); toast('Token dihapus dari perangkat ini'); if (ROUTE === 'mulai') route(); }
+    else if (a === 'forget') { if (PROXY) { SY.pin = ''; $('#sy-pin', m.root).value = ''; } else { SY.token = ''; tok.value = ''; } saveSync(); paintSync(); refreshSyncLine(); toast(PROXY ? 'PIN dihapus dari perangkat ini' : 'Token dihapus dari perangkat ini'); }
     else runSync(a);
   });
 }
-const syncLine = () => `<div style="margin:-12px 0 20px">${syReady() ? '<span class="chip ok">Google Sheets tersambung</span> <span class="hint">Dataset Tim diambil otomatis saat Mulai bila belum ada.</span>' : '<span class="chip warn">Google Sheets belum diatur</span> <button type="button" class="btn sm" data-sy-open>Atur sambungan</button>'}</div>`;
+function syncLineHTML() {
+  if (proxyPending) return '<span class="hint">Memeriksa sambungan…</span>';
+  if (syReady() && syState === 'fail') return `<span class="chip bad">Belum tersambung</span> <span class="hint">${esc(syErr)}</span> <button type="button" class="btn sm" data-sy-open>Cek sambungan</button>`;
+  if (syReady()) return '<span class="chip ok">Google Sheets tersambung</span> <span class="hint">Dataset Tim diambil otomatis saat Mulai.</span>';
+  if (PROXY && PROXY.ready) return '<span class="chip warn">Isi PIN tim (sekali saja di perangkat ini)</span><div style="display:flex;gap:6px;margin-top:8px"><input id="sy-pin0" type="password" placeholder="PIN tim" autocomplete="off" style="flex:1;max-width:240px"><button type="button" class="btn" data-sy-pin>Sambungkan</button></div>';
+  if (PROXY) return `<span class="chip warn">Pengaturan di Vercel belum lengkap</span> <span class="hint">${esc((PROXY.missing || []).join(', '))}</span>`;
+  return '<span class="chip warn">Google Sheets belum diatur</span> <button type="button" class="btn sm" data-sy-open>Atur sambungan</button>';
+}
+const syncLine = () => `<div id="sy-line" style="margin:-12px 0 20px">${syncLineHTML()}</div>`;
+function refreshSyncLine() { const el = $('#sy-line'); if (el) el.innerHTML = syncLineHTML(); }
+async function connectPin() {
+  const inp = $('#sy-pin0'), pin = inp ? inp.value.trim() : ''; if (!pin) return;
+  SY.pin = pin; saveSync();
+  const salah = await checkLink();
+  toast(salah || 'Tersambung ke Google Sheets', salah ? 'err' : '');
+  refreshSyncLine(); paintSync();
+}
+on('click', '[data-sy-pin]', () => connectPin());
+on('keydown', '#sy-pin0', (t, e) => { if (e.key === 'Enter') { e.preventDefault(); connectPin(); } });
 on('click', '[data-sy-open]', () => openSync());
 on('click', '[data-sy-run]', b => { if (!syReady()) return openSync(); runSync(b.dataset.syRun); });
 $('#sync').addEventListener('click', openSync);
-setInterval(() => { if (SY.auto && syReady() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }, 60000);
+setInterval(autoPush, 60000);   // percobaan ulang bila kiriman sebelumnya gagal
+detectProxy();
 
 /* ---------- boot ---------- */
 setSave('ok'); route();
