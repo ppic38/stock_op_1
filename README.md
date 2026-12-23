@@ -1,6 +1,6 @@
 # Grand SO 2026
 
-Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi. Nama petugas muncul sesuai Tim, dan dataset diupload dari file Excel lewat menu **Dataset** (penghubung versi 1.3).
+Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi. Nama petugas muncul sesuai Tim, dan dataset diupload dari file Excel lewat menu **Dataset** (penghubung versi 1.4).
 
 Satu file HTML tanpa database. Data tersimpan di browser dan dikirim ke Google Sheets lewat Google Apps Script.
 
@@ -50,6 +50,13 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **Ganti** menghapus isi lama tab Tim itu (termasuk hitungan); **Tambahkan** hanya menambah baris yang belum ada.
 - Sebelum diganti atau dihapus, isi tab disalin ke tab tersembunyi `ARSIP TIM n` (3 salinan terakhir).
 - Perangkat yang masih memegang dataset lama ditolak saat mengirim, lalu mengambil data baru sendiri. Isian yang belum sempat terkirim ditampilkan lalu dibuang.
+
+## File asli, Master Item, dan QTY SISTEM
+
+- **File asli** (sheet dengan kolom `Blok`, `Kategori Bin`, `Bin`, `Item Name`, `Category`, `Saldo`) langsung dibagi ke TIM menurut **Pembagian Blok per Tim** (tab `PEMBAGIAN`).
+- **Master Item** (tab `MASTER ITEM`): ganti nama / kategori yang diterapkan otomatis saat upload. Diisi lewat **Upload perbaikan** di kartu Cocokkan.
+- **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**.
+- **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, bisa diunduh sebagai Excel.
 
 ## Pasang penghubung (sekali)
 

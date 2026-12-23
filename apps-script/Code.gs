@@ -1,7 +1,7 @@
 /*
 =====================================================================
  GRAND SO 2026 - PENGHUBUNG APLIKASI <-> GOOGLE SHEETS (Apps Script)
- Versi 1.3.0
+ Versi 1.4.0
 =====================================================================
 
  FUNGSI
@@ -15,6 +15,8 @@
    4. Lihat progres semua TIM, dan daftar nama petugas per TIM.
    5. TAMBAH / UBAH / HAPUS baris daftar (BIN, ITEM, CATEGORY).
    6. UPLOAD dataset dari Excel ke tab TIM, dan HAPUS dataset.
+   7. Simpan MASTER ITEM (ganti nama / kategori), PEMBAGIAN blok per TIM,
+      dan QTY SISTEM per item (dari file Inventory Summary).
 
  TAB PETUGAS (baris 1 = judul)
  -----------------------------
@@ -52,7 +54,7 @@
      > Versi: Versi baru > Deploy. (URL tetap sama.)
 
  Tes cepat: buka  URL_ANDA/exec?action=ping  di browser. Hasil yang benar:
-   {"ok":true,"app":"GRAND SO 2026","version":"1.3.0","configured":true,...}
+   {"ok":true,"app":"GRAND SO 2026","version":"1.4.0","configured":true,...}
 
  MEMPERBARUI DARI VERSI LAMA
  ---------------------------
@@ -61,6 +63,7 @@
  URL web app tidak berubah. Versi 1.1.0 menambah: hapus item temuan dari aplikasi.
  Versi 1.2.0 menambah: tambah, ubah, dan hapus baris daftar dari aplikasi.
  Versi 1.3.0 menambah: nama petugas per TIM, upload dan hapus dataset.
+ Versi 1.4.0 menambah: Master Item, pembagian blok per TIM, upload QTY SISTEM.
 
  KEAMANAN
  --------
@@ -68,7 +71,8 @@
    Jangan bagikan URL + TOKEN ke orang di luar tim SO. Kalau bocor: ganti
    CFG.TOKEN lalu deploy versi baru.
  - Script berjalan atas nama pemilik sheet dan hanya menulis ke tab TIM 1-10,
-   PETUGAS, LOG_APP, dan salinan ARSIP. Tab lain tidak disentuh.
+   PETUGAS, LOG_APP, MASTER ITEM, PEMBAGIAN, QTY SISTEM, dan salinan ARSIP.
+   Tab lain tidak disentuh.
  - Sebelum dataset diganti atau dihapus, isi tab disalin ke tab tersembunyi
    "ARSIP TIM n ..." (3 salinan terakhir per TIM). Untuk melihatnya: menu
    Lihat > Sheet tersembunyi.
@@ -98,6 +102,14 @@
            pertama ("ganda":true bila bagian dari mode ganti).
  POST URL      {"token":"...","action":"kosongkan","tim":3}
         -> {ok, tim, dihapus, arsip, ver}
+
+ POST URL      {"token":"...","action":"master"}
+        -> {ok, item:[["NAMA LAMA","NAMA BARU","CATEGORY BARU"],...], bagi:{"1":"BLOK A (BIN ATAS), LP1",...}}
+ POST URL      {"token":"...","action":"master_simpan","item":[[lama,baru,cat],...],"bagi":{...}}
+           "item" digabungkan ke isi tab MASTER ITEM; "bagi" menggantikan isi tab PEMBAGIAN.
+ POST URL      {"token":"...","action":"stok"}  -> {ok, rows:[[item,cat,qty],...], file, waktu}
+ POST URL      {"token":"...","action":"stok_simpan","file":"...","rows":[[item,cat,qty],...]}
+           Isi tab QTY SISTEM diganti seluruhnya.
 
  VERSI DATASET: setelah dataset sebuah TIM diganti/dihapus, "submit" dan
  "baris" wajib membawa "ver" yang sama dengan jawaban "dataset". Perangkat
@@ -140,7 +152,7 @@
 =====================================================================
 */
 
-var VERSION = '1.3.0';
+var VERSION = '1.4.0';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -156,6 +168,9 @@ var CFG = {
   ARCHIVE_PREFIX: 'ARSIP ',      // salinan tab TIM sebelum dataset diganti / dihapus dari aplikasi
   ARCHIVE_KEEP: 3,               // jumlah salinan yang disimpan per TIM
   LOG_SHEET: 'LOG_APP',          // catatan setiap kiriman dari aplikasi ('' = tidak dicatat)
+  MASTER_SHEET: 'MASTER ITEM',   // ganti nama / kategori yang diterapkan otomatis saat upload dataset
+  BAGI_SHEET: 'PEMBAGIAN',       // blok yang dipegang tiap TIM
+  STOK_SHEET: 'QTY SISTEM',      // QTY SISTEM per item (Ending dari Inventory Summary)
   MAX_ROWS_PER_REQUEST: 3000
 };
 
@@ -182,7 +197,7 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
     var act = String(p.action || 'ping').toLowerCase();
-    if (/^(submit|baris|import|kosongkan|petugas_tambah)$/.test(act)) throw new Error('Aksi ' + act + ' harus lewat POST.');
+    if (/^(submit|baris|import|kosongkan|petugas_tambah|master_simpan|stok_simpan)$/.test(act)) throw new Error('Aksi ' + act + ' harus lewat POST.');
     return json_(handle_(act, p));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -215,7 +230,11 @@ function handle_(act, p) {
   if (act === 'kosongkan') return withLock_(function () { return actionKosongkan_(p); });
   if (act === 'submit') return withLock_(function () { return actionSubmit_(p); });
   if (act === 'baris') return withLock_(function () { return actionBaris_(p); });
-  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan.');
+  if (act === 'master') return actionMaster_();
+  if (act === 'master_simpan') return withLock_(function () { return actionMasterSimpan_(p); });
+  if (act === 'stok') return actionStok_();
+  if (act === 'stok_simpan') return withLock_(function () { return actionStokSimpan_(p); });
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan.');
 }
 
 function json_(obj) {
@@ -527,7 +546,7 @@ function logBaris_(tim, nama, waktu, teks) {
     var book = ss_(), sh = book.getSheetByName(CFG.LOG_SHEET);
     if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 3).setValues([['WAKTU', 'TIM', 'PETUGAS']]).setFontWeight('bold'); sh.setFrozenRows(1); }
     sh.getRange(1, 10).setValue('PERUBAHAN BARIS').setFontWeight('bold');
-    sh.appendRow([waktu, 'TIM ' + tim, nama, '', '', '', '', '', '', teks]);
+    sh.appendRow([waktu, tim ? 'TIM ' + tim : '-', nama, '', '', '', '', '', '', teks]);
   } catch (e) { /* log tidak boleh menggagalkan perubahan */ }
 }
 
@@ -648,6 +667,113 @@ function actionKosongkan_(p) {
   var ver = gantiVer_(tim);
   logBaris_(tim, nama, nowStr_(), 'HAPUS DATASET: ' + jumlah + ' baris' + (arsip ? ', disalin ke tab ' + arsip : ''));
   return { ok: true, tim: tim, dihapus: jumlah, arsip: arsip, ver: ver };
+}
+
+/* ===================================================================
+   AKSI: MASTER ITEM, PEMBAGIAN, QTY SISTEM
+   =================================================================== */
+function bacaTabel_(nama, lebar) {
+  var sh = ss_().getSheetByName(nama);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, lebar).getDisplayValues();
+}
+
+// ganti isi tab dengan judul + baris; kolomTeks = jumlah kolom kiri yang disimpan sebagai teks
+function tulisTabel_(nama, judul, baris, kolomTeks) {
+  var book = ss_(), sh = book.getSheetByName(nama);
+  if (!sh) { sh = book.insertSheet(nama); sh.setFrozenRows(1); }
+  var lebar = judul.length, lama = sh.getLastRow(), tinggi = baris.length + 1;
+  if (sh.getMaxRows() < tinggi) sh.insertRowsAfter(sh.getMaxRows(), tinggi - sh.getMaxRows());
+  if (lama > 1) sh.getRange(2, 1, lama - 1, lebar).clearContent();
+  sh.getRange(1, 1, 1, lebar).setValues([judul]).setFontWeight('bold');
+  if (baris.length) {
+    sh.getRange(2, 1, baris.length, kolomTeks).setNumberFormat('@');
+    sh.getRange(2, 1, baris.length, lebar).setValues(baris);
+  }
+  return sh;
+}
+
+// nama yang aman ditulis ke sel (tidak dibaca sebagai rumus)
+function namaAman_(v) { var s = norm_(v); return s.charAt(0) === '=' ? '' : s; }
+
+function actionMaster_() {
+  var item = bacaTabel_(CFG.MASTER_SHEET, 3)
+    .map(function (r) { return [norm_(r[0]), norm_(r[1]), norm_(r[2])]; })
+    .filter(function (r) { return r[0] && (r[1] || r[2]); });
+  var bagi = {};
+  bacaTabel_(CFG.BAGI_SHEET, 2).forEach(function (r) {
+    var t = parseInt(clean_(r[0]).replace(/\D/g, ''), 10), s = clean_(r[1]);
+    if (t >= 1 && t <= CFG.TIM_MAX && s) bagi[t] = s;
+  });
+  return { ok: true, item: item, bagi: bagi };
+}
+
+function actionMasterSimpan_(p) {
+  var nama = clean_(p.nama) || 'APP', now = nowStr_(), masuk = Array.isArray(p.item) ? p.item : [], jumlah = 0;
+  if (masuk.length > 10000) throw new Error('Terlalu banyak baris master (maks 10000).');
+  if (masuk.length) {
+    var urut = [], peta = {};
+    var taruh = function (lama, baru, cat, waktu) { var k = '~' + lama; if (!peta[k]) urut.push(k); peta[k] = [lama, baru, cat, waktu]; };
+    bacaTabel_(CFG.MASTER_SHEET, 4).forEach(function (r) { var l = norm_(r[0]); if (l) taruh(l, norm_(r[1]), norm_(r[2]), clean_(r[3])); });
+    masuk.forEach(function (x) {
+      var lama = namaAman_(x && x[0]), baru = namaAman_(x && x[1]), cat = namaAman_(x && x[2]);
+      if (baru === lama) baru = '';
+      if (!lama || (!baru && !cat)) return;
+      urut.forEach(function (k) {                 // A -> B yang lama ikut jadi A -> C bila sekarang B -> C
+        var m = peta[k];
+        if (m[1] !== lama) return;
+        if (baru) m[1] = baru;
+        if (cat) m[2] = cat;
+        m[3] = now;
+      });
+      taruh(lama, baru, cat, now); jumlah++;
+    });
+    var hasil = urut.map(function (k) { var m = peta[k]; if (m[1] === m[0]) m[1] = ''; return m; })
+      .filter(function (m) { return m[1] || m[2]; })
+      .sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+    tulisTabel_(CFG.MASTER_SHEET, ['NAMA LAMA', 'NAMA BARU', 'CATEGORY BARU', 'DIUBAH'], hasil, 4);
+    logBaris_(0, nama, now, 'MASTER ITEM: ' + jumlah + ' isian disimpan, total ' + hasil.length);
+  }
+  if (p.bagi) {
+    var bagi = [];
+    for (var t = 1; t <= CFG.TIM_MAX; t++) bagi.push(['TIM ' + t, namaAman_(p.bagi[t])]);
+    tulisTabel_(CFG.BAGI_SHEET, ['TIM', 'ITEM SO'], bagi, 2);
+  }
+  var kini = actionMaster_();
+  return { ok: true, disimpan: jumlah, total: kini.item.length, item: kini.item, bagi: kini.bagi };
+}
+
+function actionStok_() {
+  var sh = ss_().getSheetByName(CFG.STOK_SHEET);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, rows: [], file: '', waktu: '' };
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues(), rows = [];
+  for (var i = 0; i < v.length; i++) {
+    var n = norm_(v[i][0]);
+    if (n) rows.push([n, norm_(v[i][1]), toInt_(v[i][2]) || 0]);
+  }
+  var info = sh.getRange(1, 6, 2, 1).getDisplayValues();
+  return { ok: true, rows: rows, file: clean_(info[0][0]), waktu: clean_(info[1][0]) };
+}
+
+function actionStokSimpan_(p) {
+  var nama = clean_(p.nama) || 'APP', now = nowStr_(), masuk = Array.isArray(p.rows) ? p.rows : [];
+  if (!masuk.length) throw new Error('Tidak ada baris QTY SISTEM.');
+  if (masuk.length > 30000) throw new Error('Terlalu banyak baris (maks 30000).');
+  var peta = {}, hasil = [];
+  masuk.forEach(function (x) {
+    var n = namaAman_(x && x[0]), q = toInt_(x && x[2]);
+    if (!n || q === null) return;
+    var m = peta['~' + n];
+    if (m) { m[2] += q; return; }
+    m = peta['~' + n] = [n, namaAman_(x[1]), q];
+    hasil.push(m);
+  });
+  if (!hasil.length) throw new Error('Tidak ada baris QTY SISTEM yang bisa dibaca.');
+  var sh = tulisTabel_(CFG.STOK_SHEET, ['ITEM', 'CATEGORY', 'QTY SISTEM'], hasil, 2);
+  sh.getRange(1, 6, 2, 1).setNumberFormat('@');
+  sh.getRange(1, 5, 2, 2).setValues([['FILE', namaAman_(p.file)], ['DIUPLOAD', now]]);
+  logBaris_(0, nama, now, 'QTY SISTEM: ' + hasil.length + ' item dari ' + clean_(p.file));
+  return { ok: true, ditulis: hasil.length, waktu: now };
 }
 
 /* ===================================================================

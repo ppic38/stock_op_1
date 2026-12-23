@@ -4,6 +4,9 @@
 =====================================================================
  Mengisi tab PIC dari tab TIM 1 ... TIM 10: satu baris per ITEM (unik),
  total QTY SISTEM, total QTY FISIK, SELISIH, dan QTY FISIK tiap Tim.
+ QTY SISTEM TOTAL diambil dari tab QTY SISTEM (Ending dari Inventory Summary
+ yang diupload lewat aplikasi). Item yang tidak ada di file itu = 0.
+ Sebelum ada tab itu, dijumlah dari QTY SISTEM di tab TIM.
  Yang ditulis angka biasa (tanpa rumus), diperbarui otomatis tiap 1 menit.
 
  CARA PASANG (sekali saja). File ini DITAMBAHKAN, Code.gs tidak diubah.
@@ -21,6 +24,7 @@
 
 var PIC_TAB = 'PIC';
 var PIC_TIM = 10;
+var PIC_STOK = 'QTY SISTEM';
 
 function pasangPIC() {
   picHapusPemicu_();
@@ -53,7 +57,8 @@ function perbaruiPICOtomatis() {
 }
 
 function perbaruiPIC() {
-  var kunci = LockService.getDocumentLock();   // terpisah dari kunci yang dipakai aplikasi, supaya input tidak tertahan
+  // terpisah dari kunci yang dipakai aplikasi, supaya input tidak tertahan
+  var kunci = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!kunci.tryLock(10000)) return -1;
   try {
     var buku = picBuku_(), baris = picHitung_(buku);
@@ -84,8 +89,23 @@ function picAngka_(v) {
   return /^-?\d+$/.test(s) ? parseInt(s, 10) : null;
 }
 
+// QTY SISTEM per item dari tab QTY SISTEM; null = belum pernah diupload
+function picStok_(buku) {
+  var semua = buku.getSheets(), sh = null;
+  for (var i = 0; i < semua.length; i++) if (picRapi_(semua[i].getName()) === PIC_STOK) sh = semua[i];
+  if (!sh || sh.getLastRow() < 2) return null;
+  var data = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues(), peta = {}, ada = false;
+  for (var r = 0; r < data.length; r++) {
+    var nama = picRapi_(data[r][0]);
+    if (!nama) continue;
+    peta['~' + nama] = (peta['~' + nama] || 0) + (picAngka_(data[r][2]) || 0);
+    ada = true;
+  }
+  return ada ? peta : null;
+}
+
 function picHitung_(buku) {
-  var peta = {}, daftar = [], lembar = buku.getSheets();
+  var peta = {}, daftar = [], lembar = buku.getSheets(), stok = picStok_(buku);
   for (var t = 1; t <= PIC_TIM; t++) {
     var sh = null;
     for (var s = 0; s < lembar.length; s++) if (picRapi_(lembar[s].getName()).replace(/ /g, '') === 'TIM' + t) { sh = lembar[s]; break; }
@@ -113,7 +133,8 @@ function picHitung_(buku) {
       if (x.fisik[i] === undefined) tim.push('');
       else { tim.push(x.fisik[i]); total += x.fisik[i]; ada = true; }
     }
-    return [x.item, x.kat, x.sis, ada ? total : '', ada ? total - x.sis : ''].concat(tim);
+    var sis = stok ? stok['~' + picRapi_(x.item)] || 0 : x.sis;
+    return [x.item, x.kat, sis, ada ? total : '', ada ? total - sis : ''].concat(tim);
   });
 }
 

@@ -9,8 +9,9 @@
 
 const zlib = require('zlib'), crypto = require('crypto');
 
-const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah'];
-const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan'];          // ubah daftar, upload, hapus dataset
+const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan'];
+// ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM
+const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan'];
 const AKUN = { admin: 'SANDI_ADMIN', pengisi: 'SANDI_PENGISI' };
 const SESI_HARI = 14;
 

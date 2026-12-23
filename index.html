@@ -169,6 +169,11 @@ th.h-qty span{float:right}
 .mask{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:flex-start;justify-content:center;padding:7vh 14px 20px;z-index:100;overflow:auto}
 .modal{background:#fff;border-radius:16px;width:100%;max-width:520px;box-shadow:0 24px 70px rgba(0,0,0,.35)}
 .modal.sm{max-width:420px}.modal.lg{max-width:820px}
+.bagi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 12px;margin-top:10px}
+.ri-min{color:var(--bad);font-weight:700}.ri-plus{color:var(--ok);font-weight:700}
+.seg.ri-seg{display:flex;flex-wrap:wrap;max-width:none}.seg.ri-seg button{flex:1 1 auto}
+.ri-cat-m{display:none}
+@media (max-width:640px){.pb-gulir .tbl.ri-tbl{min-width:0;font-size:12.5px}.ri-tbl .ri-cat{display:none}.ri-tbl .ri-cat-m{display:block}.pb-gulir .tbl.ri-tbl th,.pb-gulir .tbl.ri-tbl td{padding-left:6px;padding-right:6px}}
 .pb-gulir{max-height:46vh}.pb-gulir .tbl{min-width:560px;font-size:13px}
 .m-h{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
 .m-h h3{margin:0;font-size:16px;flex:1}
@@ -1164,7 +1169,7 @@ async function readXlsx(buf) {
 }
 
 /* ---------- 5. DATASET (admin: upload BIN · ITEM · CATEGORY · QTY SISTEM dari Excel ke Google Sheets) ---------- */
-const ALIAS = { bin: ['BIN', 'LOKASI', 'LOC', 'LOCATION'], item: ['ITEM', 'NAMA ITEM', 'SKU', 'ITEM NAME', 'NAME - VARIANT'], cat: ['CATEGORY', 'KATEGORI'], sis: ['QTY SISTEM', 'QTY SYSTEM', 'SISTEM', 'SYSTEM', 'STOK SISTEM', 'QTY', 'STOCK', 'STOK', 'BALANCE'], status: ['STATUS'], tim: ['TIM', 'TEAM'] };
+const ALIAS = { bin: ['BIN', 'LOKASI', 'LOC', 'LOCATION'], item: ['ITEM', 'NAMA ITEM', 'SKU', 'ITEM NAME', 'NAME - VARIANT'], cat: ['CATEGORY', 'KATEGORI'], sis: ['QTY SISTEM', 'QTY SYSTEM', 'SISTEM', 'SYSTEM', 'STOK SISTEM', 'QTY', 'STOCK', 'STOK', 'BALANCE', 'SALDO'], status: ['STATUS'], tim: ['TIM', 'TEAM'], blok: ['BLOK', 'BLOCK'], level: ['KATEGORI BIN', 'KET. BIN', 'KETERANGAN BIN'] };
 const UP_BATCH = 1000;                            // baris per satu kiriman upload
 function parseDelim(text) {
   text = text.replace(/^\ufeff/, ''); const first = text.split(/\r?\n/).slice(0, 10).join('\n');   // beberapa baris awal: baris pertama bisa hanya judul laporan
@@ -1187,57 +1192,136 @@ function findHeader(rows) {
   return -1;
 }
 const headOf = rows => { const at = findHeader(rows); return at < 0 ? [] : rows[at].map(normT); };
-/* target: '1'…'10' = semua baris ke Tim itu, 'all' = pakai kolom TIM */
-function readDataset(rows, target) {
+/* target: '1'…'10' = semua baris ke Tim itu, 'all' = pakai kolom TIM, 'blok' = bagi menurut Blok dan Kategori Bin */
+function readDataset(rows, target, aturan) {
   const at = findHeader(rows);
   if (at < 0) return { error: 'Judul kolom BIN dan ITEM tidak ditemukan di 10 baris pertama.' };
   const head = rows[at].map(normT), col = {};
   for (const [k, al] of Object.entries(ALIAS)) { const a = al.find(x => head.includes(x)); if (a) col[k] = head.indexOf(a); }
   if (target === 'all' && col.tim == null) return { error: 'Data tidak punya kolom TIM. Pilih Tim tujuan.' };
-  const out = [], skipped = [], seen = new Set(); let dups = 0, temuan = 0;
+  if (target === 'blok' && (col.blok == null || col.level == null)) return { error: 'Data tidak punya kolom Blok dan Kategori Bin. Pilih Tim tujuan.' };
+  const out = [], skipped = [], seen = new Set(), tanpaTim = new Map(); let dups = 0, temuan = 0;
   rows.slice(at + 1).forEach((r, i) => {
     const line = at + i + 2, cell = k => col[k] == null ? '' : r[col[k]] ?? '';
     const bin = normT(cell('bin')), item = normT(cell('item'));
     if (!bin && !item) return;
     if (!bin || !item) return skipped.push({ line, why: !bin ? 'BIN kosong' : 'ITEM kosong' });
     if (/TEMUAN/i.test(String(cell('status')))) return temuan++;          // item temuan lama bukan bagian dataset
-    const tim = target === 'all' ? parseInt(String(cell('tim')).replace(/\D/g, ''), 10) : +target;
-    if (!tim || tim < 1 || tim > TIM_MAX) return skipped.push({ line, why: `TIM “${String(cell('tim')).trim()}” di luar 1–${TIM_MAX}` });
+    let tim;
+    if (target === 'blok') {
+      const blok = normT(cell('blok')), level = normT(cell('level'));
+      tim = timDari(aturan, blok, level, bin);
+      if (!tim) { const k = (blok || '(tanpa blok)') + ' · ' + (level || '(tanpa kategori bin)'); return tanpaTim.set(k, (tanpaTim.get(k) || 0) + 1); }
+    } else {
+      tim = target === 'all' ? parseInt(String(cell('tim')).replace(/\D/g, ''), 10) : +target;
+      if (!tim || tim < 1 || tim > TIM_MAX) return skipped.push({ line, why: `TIM “${String(cell('tim')).trim()}” di luar 1–${TIM_MAX}` });
+    }
     const sis = toNum(cell('sis')); if (Number.isNaN(sis)) return skipped.push({ line, why: 'QTY SISTEM bukan angka' });
     const key = tim + '|' + bin + '|' + item; if (seen.has(key)) dups++; seen.add(key);
     out.push({ tim, bin, item, cat: normT(cell('cat')), sis: sis ?? 0, fisik: null, fx: '', status: ST_EX });
   });
   const cols = [['bin', 'BIN'], ['item', 'ITEM'], ['cat', 'CATEGORY'], ['sis', 'QTY SISTEM']].map(([k, label]) => [label, col[k] == null ? '' : String(rows[at][col[k]]).replace(/\s+/g, ' ').trim()]);
-  return { rows: out, skipped, dups, temuan, cols };
+  return { rows: out, skipped, dups, temuan, cols, tanpaTim };
+}
+
+/* ---------- Master Item (ganti nama / kategori) dan pembagian Blok per Tim ---------- */
+/* dipakai selama tab PEMBAGIAN di Google Sheet masih kosong */
+const BAGI_AWAL = {
+  1: 'BLOK E (BIN BAWAH), LP1', 2: 'BLOK A (BIN BAWAH), LP2', 3: 'BLOK B (BIN BAWAH), LP3', 4: 'BLOK D (BIN BAWAH), LP4', 5: 'BLOK C (BIN BAWAH), LP5',
+  6: 'BLOK G (BIN BAWAH), LP6', 7: 'BLOK B (BIN ATAS), BLOK D (BIN ATAS), BLOK G (BIN ATAS)', 8: 'BLOK H (BIN BAWAH)',
+  9: 'BLOK A (BIN ATAS), BLOK C (BIN ATAS), BLOK E (BIN ATAS)', 10: 'BLOK F, BLOK H (BIN ATAS)'
+};
+const VERSI_BARU = 'Apps Script belum versi 1.4. Tempel script baru lalu deploy Versi baru.';
+const pesanBaru = e => /Aksi tidak dikenal/.test(e.message) ? VERSI_BARU : e.message;
+let MASTER = null, masterErr = '';                 // MASTER = { item: Map(nama lama → {nama, cat}), cat: Map(nama → kategori), bagi }
+function susunMaster(j) {
+  const item = new Map(), cat = new Map();
+  for (const [lama, baru, c] of j.item) { item.set(lama, { nama: baru, cat: c }); if (c) cat.set(baru || lama, c); }
+  return { item, cat, bagi: j.bagi || {} };
+}
+async function muatMaster() {
+  try { MASTER = susunMaster(await api('master', {}, 60000)); masterErr = ''; }
+  catch (e) { MASTER = null; masterErr = pesanBaru(e); }
+}
+function aturanBagi(bagi) {
+  const aturan = [], salah = [];
+  for (let t = 1; t <= TIM_MAX; t++) for (const bagian of String(bagi[t] || '').split(',').map(normT).filter(Boolean)) {
+    let m, a = null;
+    if ((m = /^BLOK ([A-Z0-9]+)(?: ?\((BIN ATAS|BIN BAWAH)\))?$/.exec(bagian))) a = { tim: t, blok: 'BLOK ' + m[1], level: m[2] || '' };
+    else if ((m = /^LP ?(\d+)$/.exec(bagian))) a = { tim: t, awalan: 'LP' + m[1] + '.' };
+    if (!a) { salah.push(`TIM ${t}: “${bagian}” tidak dikenali`); continue; }
+    const bentrok = aturan.find(x => x.tim !== t && (a.awalan ? x.awalan === a.awalan : x.blok === a.blok && (!x.level || !a.level || x.level === a.level)));
+    if (bentrok) salah.push(`${bagian} dipegang TIM ${bentrok.tim} dan TIM ${t}`);
+    aturan.push(a);
+  }
+  return { aturan, salah };
+}
+const timDari = (aturan, blok, level, bin) => { const a = aturan.find(x => x.awalan ? bin.startsWith(x.awalan) : x.blok === blok && (!x.level || x.level === level)); return a ? a.tim : 0; };
+/* ganti nama & kategori menurut Master, lalu gabungkan baris yang jadi kembar karena diganti */
+function terapkanMaster(rows, master, lib) {
+  let nNama = 0, nCat = 0, nGabung = 0; const grup = new Map();
+  for (const x of rows) {
+    const g = master.item.get(x.item), item = g && g.nama || x.item;
+    const cat = (g && g.cat) || master.cat.get(item) || (item !== x.item && lib && lib.get(item)) || x.cat;
+    if (item !== x.item) nNama++;
+    if (cat !== x.cat) nCat++;
+    const k = x.tim + '|' + x.bin + '|' + item; let a = grup.get(k); if (!a) grup.set(k, a = []);
+    a.push({ asal: x, baru: Object.assign({}, x, { item, cat }) });
+  }
+  const out = [];
+  for (const a of grup.values()) {
+    if (a.length > 1 && a.some(y => y.baru.item !== y.asal.item)) {   // dobel yang memang sudah ada di file dibiarkan
+      const utama = a.find(y => y.baru.item === y.asal.item) || a[0];
+      out.push(Object.assign({}, utama.baru, { sis: a.reduce((n, y) => n + y.baru.sis, 0) })); nGabung += a.length - 1;
+    } else for (const y of a) out.push(y.baru);
+  }
+  return { rows: out, nNama, nCat, nGabung };
+}
+async function simpanMaster(entri) {
+  try {
+    const j = await api('master_simpan', { item: entri, nama: S.session.nama || 'ADMIN' }, 90000);
+    MASTER = susunMaster(j); toast(`Master Item tersimpan: ${fmt(j.total)} aturan`); return true;
+  } catch (e) { infoBox('Master Item belum tersimpan', esc(pesanBaru(e))); return false; }
 }
 
 /* --- file yang dipilih --- */
 let UPL = null, impRes = null;                    // UPL = { name, sheets:[{name, rows}], sheet, tim }
 let dsBusy = '', DSINFO = null, dsErr = '', dsAt = 0;
 const timSheets = () => UPL.sheets.filter(s => /^TIM\s*0*([1-9]|10)$/i.test(s.name.trim()));
+const adaBlok = rows => { const h = headOf(rows); return ALIAS.blok.some(a => h.includes(a)) && ALIAS.level.some(a => h.includes(a)); };
 function pickTarget() {
   if (UPL.sheet === '*') return;
   const s = UPL.sheets.find(x => x.name === UPL.sheet);
-  UPL.tim = headOf(s.rows).some(h => ALIAS.tim.includes(h)) ? 'all' : UI.impTarget || '';
+  UPL.tim = headOf(s.rows).some(h => ALIAS.tim.includes(h)) ? 'all' : adaBlok(s.rows) ? 'blok' : UI.impTarget || '';
 }
 function setUpload(name, sheets) {
   const fix = sheets.find(s => headPerbaikan(s.rows) >= 0);   // file perbaikan nama: jangan sampai menimpa dataset Tim
   if (fix) { UPL = null; paintUpload(); return jalankanPerbaikan(name, fix.rows); }
-  UPL = { name, sheets, sheet: '', tim: '' };
-  UPL.sheet = timSheets().length ? '*' : (sheets.find(s => headOf(s.rows).includes('BIN')) || sheets[0]).name;
+  UPL = { name, sheets, sheet: '', tim: '', bagi: Object.assign({}, BAGI_AWAL), bukaBagi: false, master: true, siap: !syReady() };
+  UPL.sheet = timSheets().length ? '*' : (sheets.find(s => adaBlok(s.rows)) || sheets.find(s => headOf(s.rows).includes('BIN')) || sheets[0]).name;
   pickTarget(); paintUpload();
+  if (!UPL.siap) siapkanUpload(UPL);
+}
+/* Master Item, pembagian, dan Item Library dibaca dulu sebelum pratinjau */
+async function siapkanUpload(u) {
+  await Promise.all([muatMaster(), LIB ? null : loadItems()]);
+  if (UPL !== u) return;
+  if (MASTER && Object.keys(MASTER.bagi).length) u.bagi = Object.assign({}, MASTER.bagi);
+  u.siap = true; paintUpload();
 }
 async function openFile(f) {
   try {
     if (f.size > 20e6) throw new Error('File terlalu besar (maks 20 MB). Simpan sheet datasetnya saja ke file baru.');
     if (/\.xls$/i.test(f.name)) throw new Error('Format .xls lama belum didukung. Simpan ulang sebagai .xlsx.');
-    let sheets;
+    let sheets, stok = null;                          // Inventory Summary yang salah kotak diteruskan ke upload QTY SISTEM
     if (/\.xls[xm]$/i.test(f.name)) {
       const wb = await readXlsx(await f.arrayBuffer()); sheets = [];
-      for (const s of wb.sheets) { const rows = await wb.rows(s); if (findHeader(rows) >= 0) sheets.push({ name: s.name, rows }); }
+      for (const s of wb.sheets) { const rows = await wb.rows(s); if (findHeader(rows) >= 0) sheets.push({ name: s.name, rows }); else if (!stok && headStok(rows) >= 0) stok = rows; }
+      if (!sheets.length && stok) return pilihStok(f.name, stok);
       if (!sheets.length) throw new Error('Tidak ada sheet dengan judul kolom BIN dan ITEM.');
     } else {
       const rows = parseDelim(await f.text());
+      if (headStok(rows) >= 0) return pilihStok(f.name, rows);
       if (findHeader(rows) < 0) throw new Error('Judul kolom BIN dan ITEM tidak ditemukan.');
       sheets = [{ name: '', rows }];
     }
@@ -1245,42 +1329,65 @@ async function openFile(f) {
   } catch (e) { UPL = null; paintUpload(); toast('Gagal membaca file: ' + e.message, 'err'); }
 }
 function readUpload() {
+  let r;
   if (UPL.sheet === '*') {
-    const all = { rows: [], skipped: [], dups: 0, temuan: 0, cols: null };
+    r = { rows: [], skipped: [], dups: 0, temuan: 0, cols: null, tanpaTim: new Map() };
     for (const s of timSheets()) {
-      const r = readDataset(s.rows, String(+s.name.replace(/\D/g, ''))); if (r.error) return { error: `Sheet ${s.name}: ${r.error}` };
-      all.rows.push(...r.rows); all.skipped.push(...r.skipped); all.dups += r.dups; all.temuan += r.temuan; all.cols = all.cols || r.cols;
+      const x = readDataset(s.rows, String(+s.name.replace(/\D/g, ''))); if (x.error) return { error: `Sheet ${s.name}: ${x.error}` };
+      r.rows.push(...x.rows); r.skipped.push(...x.skipped); r.dups += x.dups; r.temuan += x.temuan; r.cols = r.cols || x.cols;
     }
-    return all;
+  } else {
+    if (!UPL.tim) return { need: 'Pilih dulu Tim tujuannya.' };
+    let aturan;
+    if (UPL.tim === 'blok') { const b = aturanBagi(UPL.bagi); if (b.salah.length) return { error: 'Pembagian blok perlu diperbaiki: ' + b.salah.join('; ') }; aturan = b.aturan; }
+    r = readDataset(UPL.sheets.find(s => s.name === UPL.sheet).rows, UPL.tim, aturan);
+    if (r.error) return r;
   }
-  if (!UPL.tim) return { need: 'Pilih dulu Tim tujuannya.' };
-  return readDataset(UPL.sheets.find(s => s.name === UPL.sheet).rows, UPL.tim);
+  if (MASTER && UPL.master && syReady()) {
+    const m = terapkanMaster(r.rows, MASTER, LIB && LIB.map);
+    r.rows = m.rows; r.master = m;
+    r.dups = r.rows.length - new Set(r.rows.map(x => x.tim + '|' + x.bin + '|' + x.item)).size;
+  }
+  r.asing = LIB ? [...new Set(r.rows.filter(x => !LIB.map.has(x.item)).map(x => x.item))] : [];
+  return r;
 }
 function paintUpload() {
   const el = $('#up-body'); if (!el) return;
   impRes = null;
   if (dsBusy) { el.innerHTML = `<div class="sy-box"><b>${esc(dsBusy)}</b><div class="hint">Jangan tutup halaman ini sampai selesai.</div></div>`; return; }
-  if (!UPL) { el.innerHTML = `<div class="hint">File harus punya judul kolom <b>BIN</b> dan <b>ITEM</b>, sebaiknya juga <b>CATEGORY</b> dan <b>QTY SISTEM</b>. Satu file Excel boleh berisi sheet <b>TIM 1</b> … <b>TIM 10</b> sekaligus, atau satu sheet dengan kolom <b>TIM</b>.</div>`; return; }
+  if (!UPL) { el.innerHTML = `<div class="hint">File asli (sheet <b>Item per Blok</b>: Blok, Kategori Bin, Bin, Item Name, Category, Saldo) langsung dibagi ke TIM, dan nama item disesuaikan otomatis dari <b>Master Item</b>. Format lain: judul kolom <b>BIN</b> dan <b>ITEM</b>, sebaiknya juga <b>CATEGORY</b> dan <b>QTY SISTEM</b>, dengan sheet <b>TIM 1</b> … <b>TIM 10</b> atau kolom <b>TIM</b>.</div>`; return; }
+  const kepala = `<div class="sum"><span class="chip">${esc(UPL.name)}</span><button type="button" class="btn sm" data-up="clear">Batal / ganti file</button></div>`;
+  if (!UPL.siap) { el.innerHTML = kepala + '<div class="hint">Membaca Master Item dan Item Library…</div>'; return; }
   const ts = timSheets(), r = readUpload(), ready = !r.error && !r.need && r.rows.length > 0;
   if (ready) impRes = r;
   const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
-  const hasTimCol = UPL.sheet !== '*' && headOf(UPL.sheets.find(s => s.name === UPL.sheet).rows).some(h => ALIAS.tim.includes(h));
+  const lembar = UPL.sheet === '*' ? null : UPL.sheets.find(s => s.name === UPL.sheet);
+  const daftar = a => a.slice(0, 5).map(esc).join('; ') + (a.length > 5 ? '; …' : '');
+  const chip = (cls, teks) => `<span class="chip ${cls}">${teks}</span>`;
   let info = '';
   if (r.error || r.need) info = `<div class="hint ${r.error ? 'bad' : ''}" style="margin-bottom:12px">${esc(r.error || r.need)}</div>`;
   else {
     const per = new Map(); r.rows.forEach(x => per.set(x.tim, (per.get(x.tim) || 0) + 1));
-    const noSis = r.cols.find(c => c[0] === 'QTY SISTEM')[1] === '';
-    info = `<div class="sum"><span class="chip ${r.rows.length ? 'ok' : 'bad'}">${fmt(r.rows.length)} baris</span>${[...per].sort((a, b) => a[0] - b[0]).map(([t, n]) => `<span class="chip info">TIM ${t}: ${fmt(n)}</span>`).join('')}${r.skipped.length ? `<span class="chip warn">${fmt(r.skipped.length)} dilewati</span>` : ''}${r.dups ? `<span class="chip warn">${fmt(r.dups)} dobel (BIN+ITEM sama)</span>` : ''}${r.temuan ? `<span class="chip warn">${fmt(r.temuan)} item temuan lama tidak ikut</span>` : ''}</div>
+    const noSis = r.cols.find(c => c[0] === 'QTY SISTEM')[1] === '', m = r.master;
+    const belum = [...r.tanpaTim], nBelum = belum.reduce((a, x) => a + x[1], 0);
+    info = `<div class="sum">${chip(r.rows.length ? 'ok' : 'bad', fmt(r.rows.length) + ' baris')}${[...per].sort((a, b) => a[0] - b[0]).map(([t, n]) => chip('info', `TIM ${t}: ${fmt(n)}`)).join('')}${r.skipped.length ? chip('warn', fmt(r.skipped.length) + ' dilewati') : ''}${r.dups ? chip('warn', fmt(r.dups) + ' dobel (BIN+ITEM sama)') : ''}${r.temuan ? chip('warn', fmt(r.temuan) + ' item temuan lama tidak ikut') : ''}</div>
+      ${m && (m.nNama || m.nCat) ? `<div class="sum">${chip('ok', fmt(m.nNama) + ' baris ganti nama otomatis')}${chip('ok', fmt(m.nCat) + ' baris ganti kategori')}${m.nGabung ? chip('warn', fmt(m.nGabung) + ' baris digabung') : ''}</div>` : ''}
       <div class="hint ${noSis ? 'bad' : ''}" style="margin-bottom:8px">Kolom yang dibaca: ${r.cols.map(([k, v]) => `${k} ← <b>${v ? esc(v) : 'tidak ada'}</b>`).join(' · ')}${noSis ? '. QTY SISTEM semua baris akan 0.' : ''}</div>
+      ${nBelum ? `<div class="hint bad" style="margin-bottom:8px">${fmt(nBelum)} baris belum ada Tim, tidak diupload: ${belum.map(([k, n]) => `${esc(k)} (${fmt(n)})`).join(', ')}.</div>` : ''}
+      ${r.asing.length ? `<div class="hint bad" style="margin-bottom:8px">${fmt(r.asing.length)} nama belum ada di Item Library (perbaiki manual setelah upload, di kartu Cocokkan): ${daftar(r.asing)}</div>` : ''}
       ${r.skipped.length ? `<div class="hint" style="margin-bottom:8px">Dilewati: ${r.skipped.slice(0, 4).map(s => `baris ${s.line} (${esc(s.why)})`).join('; ')}${r.skipped.length > 4 ? '; …' : ''}</div>` : ''}
       ${r.rows.length ? `<div class="scroll"><table><thead><tr><th>TIM</th><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="num">QTY SISTEM</th></tr></thead><tbody>${r.rows.slice(0, 5).map(x => `<tr><td>${x.tim}</td><td class="mono">${esc(x.bin)}</td><td>${esc(x.item)}</td><td>${esc(x.cat)}</td><td class="num">${fmt(x.sis)}</td></tr>`).join('')}</tbody></table></div>${r.rows.length > 5 ? `<div class="hint" style="margin-top:6px">… dan ${fmt(r.rows.length - 5)} baris lagi</div>` : ''}` : ''}`;
   }
-  el.innerHTML = `<div class="sum"><span class="chip">${esc(UPL.name)}</span><button type="button" class="btn sm" data-up="clear">Batal / ganti file</button></div>
+  const master = !syReady() ? '' : masterErr ? `<div class="hint bad" style="margin-bottom:8px">Master Item belum bisa dibaca: ${esc(masterErr)} Nama item tidak diganti otomatis.</div>`
+    : MASTER && MASTER.item.size ? `<label class="kp" style="margin-bottom:8px"><input type="checkbox" id="up-master" ${UPL.master ? 'checked' : ''}> Sesuaikan nama dan kategori dari Master Item (${fmt(MASTER.item.size)} aturan)</label>`
+    : '<div class="hint" style="margin-bottom:8px">Master Item masih kosong. Isi lewat <b>Upload perbaikan</b> di kartu Cocokkan.</div>';
+  const bagi = UPL.tim === 'blok' && lembar ? `<details class="paste" style="margin:0 0 12px" ${UPL.bukaBagi || (r.error && /Pembagian/.test(r.error)) ? 'open' : ''}><summary>Pembagian Blok per Tim</summary><div class="bagi-grid">${Array.from({ length: TIM_MAX }, (_, i) => `<label class="fld"><span>TIM ${i + 1}</span><input type="text" data-bagi="${i + 1}" value="${esc(UPL.bagi[i + 1] || '')}" autocomplete="off"></label>`).join('')}</div><div class="hint">Contoh: BLOK A (BIN ATAS), BLOK F (semua level), LP1. Pisahkan dengan koma. Disimpan ke tab PEMBAGIAN saat upload.</div></details>` : '';
+  el.innerHTML = `${kepala}
     <div class="form-row">
       ${UPL.sheets.length > 1 || ts.length ? `<label class="fld"><span>Sheet di file</span><select id="up-sheet">${ts.length ? opt('*', `Semua sheet TIM (${ts.length})`) : ''}${UPL.sheets.map(s => opt(s.name, s.name)).join('')}</select></label>` : ''}
-      ${UPL.sheet === '*' ? '' : `<label class="fld"><span>Masuk ke</span><select id="up-tim">${opt('', '— pilih Tim —')}${hasTimCol ? opt('all', 'Sesuai kolom TIM di data') : ''}${Array.from({ length: TIM_MAX }, (_, i) => opt(String(i + 1), `TIM ${i + 1}`)).join('')}</select></label>`}
+      ${!lembar ? '' : `<label class="fld"><span>Masuk ke</span><select id="up-tim">${opt('', '— pilih Tim —')}${adaBlok(lembar.rows) ? opt('blok', 'Otomatis: bagi per Blok') : ''}${headOf(lembar.rows).some(h => ALIAS.tim.includes(h)) ? opt('all', 'Sesuai kolom TIM di data') : ''}${Array.from({ length: TIM_MAX }, (_, i) => opt(String(i + 1), `TIM ${i + 1}`)).join('')}</select></label>`}
       <label class="fld"><span>Cara</span><select id="up-mode">${opt('replace', 'Ganti: isi lama Tim itu dihapus')}${opt('append', 'Tambahkan ke yang sudah ada')}</select></label></div>
-    ${info}
+    ${master}${bagi}${info}
     <div style="margin-top:12px"><button type="button" class="btn pri big" id="imp-go" ${ready && !(syReady() && scriptOld) ? '' : 'disabled'}>${syReady() ? 'Upload ke Google Sheet' : 'Import'}</button></div>`;
   if ($('#up-sheet')) $('#up-sheet').value = UPL.sheet;
   if ($('#up-tim')) $('#up-tim').value = UPL.tim;
@@ -1315,7 +1422,7 @@ async function sheetJob(fn) {
   try { await fn(touched); }
   catch (e) {
     openModal({ title: 'Belum selesai', size: 'sm', body: `<p style="margin-top:0">${esc(/Aksi tidak dikenal/.test(e.message) ? OLD_SCRIPT : e.message)}</p>${touched.length ? `<p class="hint">TIM ${touched.join(', ')} sudah sempat berubah. Periksa tabel dataset, lalu ulangi.</p>` : ''}`, foot: '<button class="btn pri" data-close>Tutup</button>' });
-  } finally { syBusy = false; dsBusy = ''; syMsg = ''; DSINFO = null; if (ROUTE === 'dataset') vDataset(); paintSync(); }
+  } finally { syBusy = false; dsBusy = ''; syMsg = ''; DSINFO = null; RI.data = null; if (ROUTE === 'dataset') vDataset(); paintSync(); }
   if (hasSession() && touched.includes(S.session.tim)) await runSync('pull', { silent: true, keep: true });
   queueAuto(200);
 }
@@ -1323,7 +1430,8 @@ async function uploadSheet(res, mode) {
   const byT = new Map(); for (const r of res.rows) { let a = byT.get(r.tim); if (!a) byT.set(r.tim, a = []); a.push(r); }
   const tims = [...byT.keys()].sort((a, b) => a - b), ganti = mode === 'replace';
   const baris = tims.map(t => { const x = (DSINFO || []).find(z => z.tim === t); return `<li><b>TIM ${t}</b>: ${fmt(byT.get(t).length)} baris baru${x && x.rows ? ` ${ganti ? 'menggantikan' : 'ditambahkan ke'} ${fmt(x.rows)} baris${x.filled || x.temuan ? ` (${fmt(x.filled)} terisi, ${fmt(x.temuan)} temuan)` : ''}` : ''}</li>`; }).join('');
-  if (!(await confirmBox({ title: ganti ? 'Ganti dataset di Google Sheet?' : 'Tambahkan ke dataset?', msg: `<ul style="margin:0;padding-left:18px">${baris}</ul>${ganti ? '<p>Isi lama tab itu, termasuk hitungan, disalin dulu ke tab tersembunyi <b>ARSIP</b> lalu diganti.</p>' : ''}`, okText: 'Upload', danger: ganti, typed: ganti ? 'GANTI' : null }))) return;
+  if (!(await confirmBox({ title: ganti ? 'Ganti dataset di Google Sheet?' : 'Tambahkan ke dataset?', msg: `<ul style="margin:0;padding-left:18px">${baris}</ul>${ganti ? '<p>Isi lama tab itu, termasuk hitungan, disalin dulu ke tab tersembunyi <b>ARSIP</b> lalu diganti.</p>' : ''}`, okText: 'Upload', danger: ganti, typed: ganti ? 'GANTI' : null }))) return false;
+  let selesai = false;
   await sheetJob(async touched => {
     let tulis = 0, lewat = 0;
     for (let k = 0; k < tims.length; k++) {
@@ -1338,9 +1446,10 @@ async function uploadSheet(res, mode) {
         if (at === 0) { touched.push(tim); if (ganti) { dropTim(tim); S.ver[tim] = ver; } }
       }
     }
-    UPL = null;
+    UPL = null; selesai = true;
     openModal({ title: 'Upload selesai', size: 'sm', body: `<p style="margin:0"><b>${fmt(tulis)}</b> baris masuk ke ${tims.length} Tim di Google Sheet.${lewat ? ` ${fmt(lewat)} baris dilewati karena sudah ada.` : ''}</p>`, foot: '<button class="btn pri" data-close>Tutup</button>' });
   });
+  return selesai;
 }
 async function hapusDataset(tims) {
   const info = (DSINFO || []).filter(x => tims.includes(x.tim) && (x.rows || x.temuan)); if (!info.length) return;
@@ -1605,6 +1714,7 @@ function pratinjauPerbaikan(namaFile, baca, r) {
     r.beda.length ? '<b>Dilewati karena diisi berbeda-beda:</b> ' + contoh(r.beda) + '.' : '',
     r.baruAsing.length ? '<b>' + fmt(r.baruAsing.length) + ' nama baru belum ada di Item Library</b> (cek ejaannya): ' + contoh(r.baruAsing) + '.' : ''
   ].filter(Boolean).map(t => '<div class="hint bad" style="margin-bottom:8px">' + t + '</div>').join('');
+  const entri = [...baca.ganti].map(([lama, g]) => [lama, g.nama, g.cat || (g.nama && LIB && LIB.map.get(g.nama)) || '']);
   const MAKS = 300;
   const tabel = r.ubah.length ? '<div class="scroll pb-gulir"><table class="tbl"><thead><tr><th>TIM · BIN</th><th>ITEM</th><th>CATEGORY</th><th class="num">QTY SISTEM</th></tr></thead><tbody>' + r.ubah.slice(0, MAKS).map(x => {
     const lama = [...new Set(x.lama.filter(n => n !== x.baru))], cl = x.catLama.filter(c => c !== x.cat);
@@ -1612,10 +1722,12 @@ function pratinjauPerbaikan(namaFile, baca, r) {
   }).join('') + '</tbody></table></div>' + (r.ubah.length > MAKS ? '<div class="hint">… dan ' + fmt(r.ubah.length - MAKS) + ' perubahan lagi</div>' : '') : '<div class="hint">Tidak ada baris dataset yang berubah.</div>';
   const m = openModal({
     title: 'Periksa perubahan', size: 'lg',
-    body: '<div class="sum">' + chip('', esc(namaFile)) + chip('info', fmt(r.nNama) + ' baris ganti nama') + chip('info', fmt(r.nCat) + ' baris ganti kategori') + (r.nGabung ? chip('warn', fmt(r.nGabung) + ' baris digabung') : '') + '</div>'
+    body: '<div class="sum">' + chip('', esc(namaFile)) + chip('info', fmt(r.nNama) + ' baris ganti nama') + chip('info', fmt(r.nCat) + ' baris ganti kategori') + (r.nGabung ? chip('warn', fmt(r.nGabung) + ' baris digabung') : '') + chip('', fmt(entri.length) + ' isian untuk Master Item') + '</div>'
       + (r.nGabung ? '<div class="hint" style="margin-bottom:8px">Digabung: nama barunya sudah ada di BIN yang sama, jadi jadi satu baris dan QTY SISTEM dijumlahkan.</div>' : '') + catat + tabel,
-    foot: r.rows.length ? '<button class="btn" data-close>Batal</button><button class="btn pri" id="pb-go">Terapkan ke Google Sheet</button>' : '<button class="btn pri" data-close>Tutup</button>'
+    foot: r.rows.length ? '<button class="btn" data-close>Batal</button><button class="btn" id="pb-master">Simpan ke Master saja</button><button class="btn pri" id="pb-go">Terapkan ke Sheet + Master</button>' : '<button class="btn" data-close>Tutup</button><button class="btn pri" id="pb-master">Simpan ke Master Item</button>'
   });
+  const simpan = $('#pb-master', m.root);
+  if (simpan) simpan.addEventListener('click', async () => { m.close(); sibukCocok('Menyimpan ke Master Item…'); await simpanMaster(entri); sibukCocok(''); });
   const go = $('#pb-go', m.root);
   if (go) go.addEventListener('click', async () => {
     m.close();
@@ -1624,7 +1736,7 @@ function pratinjauPerbaikan(namaFile, baca, r) {
     try { baru = await hitungPerbaikan(baca); } catch (e) { return infoBox('Belum diterapkan', esc(e.message)); } finally { sibukCocok(''); }
     if (!baru.rows.length) return infoBox('Belum diterapkan', 'Isi Sheet sudah berubah, tidak ada lagi yang bisa diganti. Upload ulang untuk melihat keadaannya.');
     $('#imp-card') && $('#imp-card').scrollIntoView({ block: 'start' });
-    await uploadSheet({ rows: baru.rows }, 'replace');
+    if (await uploadSheet({ rows: baru.rows }, 'replace')) await simpanMaster(entri);
     periksaItem();
   });
 }
@@ -1645,6 +1757,178 @@ on('click', '[data-ck]', b => { if (b.dataset.ck === 'xlsx') return ckExcel(); C
 on('input', '#ck-q', t => { CK.q = t.value; ckTabel(); });
 on('change', '#ck-f', t => { const f = t.files[0]; t.value = ''; if (f) bukaPerbaikan(f); });
 
+/* ---------- QTY SISTEM per item (kolom Ending dari Inventory Summary) ---------- */
+const STOK_NAMA = ['NAME - VARIANT', 'ITEMS NAME - VARIANT', 'ITEM NAME', 'NAMA ITEM', 'ITEM'];
+const STOK_QTY = ['ENDING', 'QTY ENDING', 'ENDING STOCK', 'QTY SISTEM'];
+function headStok(rows) {              // baris judul file qty sistem, -1 bila bukan (file dataset punya kolom BIN)
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const h = rows[i].map(normT);
+    if (!ALIAS.bin.some(a => h.includes(a)) && STOK_NAMA.some(a => h.includes(a)) && STOK_QTY.some(a => h.includes(a))) return i;
+  }
+  return -1;
+}
+function bacaStok(rows) {
+  const at = headStok(rows);
+  if (at < 0) return { error: 'Judul kolom nama item (Name - Variant) dan Ending tidak ditemukan. Pakai file Inventory Summary.' };
+  const h = rows[at].map(normT), kol = al => h.indexOf(al.find(x => h.includes(x)));
+  const iN = kol(STOK_NAMA), iQ = kol(STOK_QTY), iC = kol(['CATEGORY', 'KATEGORI']);
+  const map = new Map(); let lewat = 0;
+  for (const r of rows.slice(at + 1)) {
+    const n = normT(r[iN]); if (!n) continue;
+    const q = toNum(r[iQ]); if (q == null || Number.isNaN(q)) { lewat++; continue; }
+    const x = map.get(n); if (x) x.qty += q; else map.set(n, { cat: iC < 0 ? '' : normT(r[iC]), qty: q });
+  }
+  return map.size ? { map, lewat } : { error: 'Tidak ada angka Ending yang bisa dibaca.' };
+}
+let STOK = null, stokErr = '', stokBaru = null, stokSibuk = '';     // STOK = isi tab QTY SISTEM; stokBaru = file yang belum diupload
+let stokJalan = null;                 // satu pembacaan saja sekaligus
+function muatStok() {
+  return stokJalan || (stokJalan = (async () => {
+    try {
+      const j = await api('stok', {}, 90000);
+      STOK = { map: new Map(j.rows.map(([n, c, q]) => [n, { cat: c, qty: q }])), file: j.file, waktu: j.waktu }; stokErr = '';
+    } catch (e) { stokErr = pesanBaru(e); }
+    stokJalan = null; paintStok();
+  })());
+}
+const totalStok = map => [...map.values()].reduce((a, x) => a + x.qty, 0);
+function paintStok() {
+  const el = $('#stok-body'); if (!el) return;
+  if (!syReady()) { el.innerHTML = '<div class="hint">Hanya bisa saat tersambung ke Google Sheets.</div>'; return; }
+  if (stokSibuk) { el.innerHTML = `<div class="sy-box"><b>${esc(stokSibuk)}</b><div class="hint">Jangan tutup halaman ini sampai selesai.</div></div>`; return; }
+  const chip = (cls, teks) => `<span class="chip ${cls}">${teks}</span>`;
+  if (stokBaru) {
+    const s = stokBaru, b = s.banding, nama = a => a.slice(0, 5).map(x => esc(x.item)).join('; ') + (a.length > 5 ? '; …' : '');
+    let banding = '<div class="hint">Membandingkan dengan dataset di Google Sheet…</div>';
+    if (b && b.error) banding = `<div class="hint bad">Belum bisa dibandingkan dengan dataset: ${esc(b.error)}</div>`;
+    else if (b) {
+      const tanpa = b.items.filter(x => x.tanpaStok);
+      banding = `<div class="sum">${chip('ok', fmt(b.items.length - tanpa.length) + ' item dataset ada di file')}${tanpa.length ? chip('warn', fmt(tanpa.length) + ' item dataset tidak ada di file') : ''}${b.luar.length ? chip('warn', fmt(b.luar.length) + ' item punya stok, tidak ada di dataset') : ''}</div>
+        ${tanpa.length ? `<div class="hint" style="margin-bottom:6px">QTY SISTEM dianggap 0: ${nama(tanpa)}</div>` : ''}
+        ${b.luar.length ? `<div class="hint" style="margin-bottom:6px">Tidak ada di BIN mana pun (${fmt(b.luar.reduce((a, x) => a + x.sis, 0))} pcs): ${nama(b.luar)}</div>` : ''}`;
+    }
+    el.innerHTML = `<div class="sum">${chip('', esc(s.file))}${chip('info', fmt(s.map.size) + ' item')}${chip('info', 'total Ending ' + fmt(totalStok(s.map)))}${s.lewat ? chip('warn', fmt(s.lewat) + ' baris tanpa angka') : ''}</div>${banding}
+      <div class="acts" style="margin-top:10px"><button type="button" class="btn pri big" data-stok="kirim">Upload ke Google Sheet</button><button type="button" class="btn" data-stok="batal">Batal / ganti file</button></div>`;
+    return;
+  }
+  let ket = 'Membaca tab QTY SISTEM…';
+  if (stokErr) ket = `<span class="hint bad">${esc(stokErr)}</span>`;
+  else if (STOK) ket = STOK.map.size ? `Di Google Sheet: <b>${fmt(STOK.map.size)}</b> item, total <b>${fmt(totalStok(STOK.map))}</b> pcs${STOK.file ? ` dari ${esc(STOK.file)}` : ''}${STOK.waktu ? `, diupload ${esc(STOK.waktu)}` : ''}.` : 'Belum pernah diupload. QTY SISTEM di tab PIC dan di rekap masih dijumlah dari dataset per BIN.';
+  el.innerHTML = `<label class="drop" id="stok-drop"><input type="file" id="stok-f" accept=".csv,.xlsx,.xlsm,.tsv,.txt" hidden><b>Pilih file Inventory Summary</b><span>dibaca kolom Name - Variant dan Ending</span></label><div class="hint" style="margin-top:8px">${ket}</div>`;
+}
+async function pilihStok(file, rows) {
+  const r = bacaStok(rows);
+  if (r.error) return infoBox('File belum bisa dipakai', esc(r.error));
+  const s = stokBaru = { file, map: r.map, lewat: r.lewat, banding: null };
+  paintStok(); $('#stok-card') && $('#stok-card').scrollIntoView({ block: 'start' });
+  try { const data = await ambilSemuaTim(); s.banding = susunRekap(data, s.map); } catch (e) { s.banding = { error: e.message }; }
+  if (stokBaru === s) paintStok();
+}
+async function bukaStok(f) {
+  let rows = null;
+  try {
+    if (f.size > 20e6) throw new Error('File terlalu besar (maks 20 MB).');
+    if (/\.xls[xm]$/i.test(f.name)) {
+      const wb = await readXlsx(await f.arrayBuffer());
+      for (const sh of wb.sheets) { const x = await wb.rows(sh); if (headStok(x) >= 0) { rows = x; break; } }
+    } else if (/\.xls$/i.test(f.name)) throw new Error('Format .xls lama belum didukung. Simpan ulang sebagai .xlsx.');
+    else rows = parseDelim(await f.text());
+  } catch (e) { return toast('Gagal membaca file: ' + e.message, 'err'); }
+  await pilihStok(f.name, rows || []);
+}
+async function kirimStok() {
+  const s = stokBaru; if (!s || stokSibuk) return;
+  if (!(await confirmBox({ title: 'Upload QTY SISTEM?', msg: `Isi tab <b>QTY SISTEM</b> diganti dengan <b>${fmt(s.map.size)}</b> item (total ${fmt(totalStok(s.map))} pcs) dari ${esc(s.file)}. Dataset per BIN dan hitungan tidak diubah.`, okText: 'Upload' }))) return;
+  stokSibuk = 'Mengupload QTY SISTEM…'; paintStok();
+  try {
+    const out = await api('stok_simpan', { file: s.file, nama: S.session.nama || 'ADMIN', rows: [...s.map].map(([n, x]) => [n, x.cat, x.qty]) }, 180000);
+    STOK = { map: s.map, file: s.file, waktu: out.waktu }; stokErr = ''; stokBaru = null; RI.data = null;
+    toast(`QTY SISTEM tersimpan: ${fmt(out.ditulis)} item`);
+  } catch (e) { infoBox('Belum tersimpan', esc(pesanBaru(e))); }
+  stokSibuk = ''; paintStok(); paintRI();
+}
+on('change', '#stok-f', t => { const f = t.files[0]; t.value = ''; if (f) bukaStok(f); });
+on('dragover', '#stok-drop', (t, e) => e.preventDefault());
+on('drop', '#stok-drop', (t, e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) bukaStok(f); });
+on('click', '[data-stok]', b => { if (b.dataset.stok === 'kirim') return kirimStok(); stokBaru = null; paintStok(); });
+
+/* ---------- rekap per item: QTY SISTEM, QTY INPUT, SELISIH ---------- */
+/* datasets: Map(tim → baris); stok: Map(nama → {cat, qty}) atau null (QTY SISTEM dari dataset per BIN) */
+function susunRekap(datasets, stok) {
+  const peta = new Map(), pakaiStok = !!(stok && stok.size);
+  for (const list of datasets.values()) for (const r of list) {
+    const n = normT(r.item); if (!n) continue;
+    let x = peta.get(n); if (!x) peta.set(n, x = { item: n, cat: '', bin: 0, input: 0, baris: 0, terisi: 0, ada: false });
+    if (!x.cat && r.cat) x.cat = normT(r.cat);
+    if (!r.temuan) { x.baris++; x.bin += r.sis || 0; if (r.fisik != null) x.terisi++; }
+    if (r.fisik != null) { x.input += r.fisik; x.ada = true; }
+  }
+  const urut = (a, b) => a.item.localeCompare(b.item);
+  const items = [...peta.values()].map(x => {
+    const s = pakaiStok ? stok.get(x.item) : null, sis = pakaiStok ? (s ? s.qty : 0) : x.bin;
+    return { item: x.item, cat: x.cat || (s && s.cat) || '', sis, input: x.ada ? x.input : null, sel: x.ada ? x.input - sis : null, baris: x.baris, terisi: x.terisi, tanpaStok: pakaiStok && !s };
+  }).sort(urut);
+  const luar = pakaiStok ? [...stok].filter(([n, s]) => s.qty && !peta.has(n)).map(([n, s]) => ({ item: n, cat: s.cat, sis: s.qty, input: null, sel: null })).sort(urut) : [];
+  return { items, luar, pakaiStok };
+}
+let RI = { data: null, jenis: 'semua', q: '', sibuk: '', err: '', at: 0 };
+const RI_SARING = { semua: () => true, selisih: x => !!x.sel, isi: x => x.input != null, belum: x => x.input == null };
+function riDaftar() {
+  const k = normT(RI.q), a = RI.jenis === 'luar' ? RI.data.luar : RI.data.items.filter(RI_SARING[RI.jenis]);
+  return k ? a.filter(x => (x.item + ' ' + x.cat).includes(k)) : a;
+}
+const tanda = n => n == null ? '' : (n > 0 ? '+' : '') + fmt(n);
+function riTabel() {
+  const el = $('#ri-tabel'); if (!el || !RI.data) return;
+  const a = riDaftar(), MAKS = 200;
+  el.innerHTML = a.length ? `<div class="scroll pb-gulir"><table class="tbl ri-tbl"><thead><tr><th>ITEM</th><th class="ri-cat">CATEGORY</th><th class="num">QTY SISTEM</th><th class="num">QTY INPUT</th><th class="num">SELISIH</th></tr></thead><tbody>${a.slice(0, MAKS).map(x => `<tr><td>${esc(x.item)}<small class="ri-cat-m muted">${esc(x.cat)}</small></td><td class="ri-cat">${esc(x.cat)}</td><td class="num">${fmt(x.sis)}</td><td class="num">${fmt(x.input)}${x.input != null && x.terisi < x.baris ? `<br><small class="muted">${x.terisi}/${x.baris} baris</small>` : ''}</td><td class="num ${x.sel < 0 ? 'ri-min' : x.sel > 0 ? 'ri-plus' : ''}">${tanda(x.sel)}</td></tr>`).join('')}</tbody></table></div>${a.length > MAKS ? `<div class="hint" style="margin-top:6px">… ${fmt(a.length - MAKS)} item lagi. Cari namanya, atau Unduh Excel untuk semuanya.</div>` : ''}` : '<div class="hint">Tidak ada item di daftar ini.</div>';
+}
+function paintRI() {
+  const el = $('#ri-body'); if (!el) return;
+  const muat = $('#ri-muat'), unduh = $('#ri-xlsx');
+  if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.data ? 'Muat ulang' : 'Tampilkan'; }
+  if (unduh) unduh.disabled = !!RI.sibuk || !RI.data;
+  if (RI.sibuk) { el.innerHTML = `<div class="card-b hint">${esc(RI.sibuk)}</div>`; return; }
+  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err ? 'bad' : ''}">${RI.err ? esc(RI.err) : 'Total per item dari semua Tim: QTY SISTEM, QTY yang diinput, dan selisihnya.'}</div>`; return; }
+  const d = RI.data, jml = k => d.items.filter(RI_SARING[k]).length;
+  const total = d.items.reduce((a, x) => a + x.sis, 0), input = d.items.reduce((a, x) => a + (x.input || 0), 0), sel = d.items.reduce((a, x) => a + (x.sel || 0), 0);
+  const tab = (k, label, n) => `<button type="button" data-ri="${k}" class="${RI.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
+  el.innerHTML = `<div class="card-b"><div class="muted">Per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. QTY SISTEM ${d.pakaiStok ? 'dari Inventory Summary (tab QTY SISTEM)' : '<b>masih dijumlah dari dataset per BIN</b> (belum upload QTY SISTEM)'}.</div>
+    <div class="kpis"><div class="kpi"><div class="l">Item</div><div class="v">${fmt(d.items.length)}</div><div class="s">${fmt(jml('isi'))} sudah diinput</div></div><div class="kpi"><div class="l">Qty sistem</div><div class="v">${fmt(total)}</div></div><div class="kpi"><div class="l">Qty input</div><div class="v">${fmt(input)}</div></div><div class="kpi"><div class="l">Selisih</div><div class="v">${tanda(sel)}</div><div class="s">dari item yang sudah diinput</div></div></div>
+    <div class="seg ri-seg">${tab('semua', 'Semua', d.items.length)}${tab('selisih', 'Ada selisih', jml('selisih'))}${tab('isi', 'Sudah diinput', jml('isi'))}${tab('belum', 'Belum diinput', jml('belum'))}${d.luar.length ? tab('luar', 'Tidak ada di dataset', d.luar.length) : ''}</div>
+    <div class="ck-cari" style="margin-bottom:8px"><input id="ri-q" class="flt" type="search" placeholder="Cari item atau kategori…" value="${esc(RI.q)}" autocomplete="off"></div><div id="ri-tabel"></div></div>`;
+  riTabel();
+}
+async function muatRekapItem() {
+  if (RI.sibuk) return;
+  RI.sibuk = 'Mengambil dataset semua Tim dan QTY SISTEM…'; RI.err = ''; paintRI();
+  try {
+    let data, stok = null;
+    if (rkSambung()) {
+      await runSync('push', { silent: true });                 // isian perangkat ini yang belum terkirim ikut dihitung
+      [data] = await Promise.all([ambilSemuaTim(), muatStok()]);
+      if (stokErr && stokErr !== VERSI_BARU) throw new Error('QTY SISTEM belum terbaca: ' + stokErr);
+      stok = STOK && STOK.map;
+    } else data = new Map(Array.from({ length: TIM_MAX }, (_, i) => [i + 1, rowsOf(i + 1).map(r => ({ item: r.item, cat: r.cat, sis: r.sis, fisik: r.fisik, temuan: isTmn(r) }))]));
+    RI.data = susunRekap(data, stok); RI.at = Date.now();
+    if (RI.jenis === 'luar' && !RI.data.luar.length) RI.jenis = 'semua';
+  } catch (e) { RI.data = null; RI.err = e.message; }
+  RI.sibuk = ''; paintRI();
+}
+function riExcel() {
+  const d = RI.data; if (!d || !d.items.length) return toast('Belum ada data', 'info');
+  const ket = x => [x.input != null && x.terisi < x.baris ? `baru ${x.terisi} dari ${x.baris} baris terisi` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : ''].filter(Boolean).join('; ');
+  saveBlob('GRAND-SO-2026-REKAP-ITEM-' + stamp() + '.xlsx', buatXlsx([
+    { name: 'REKAP ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'QTY INPUT', 'SELISIH', 'KETERANGAN'], ...d.items.map(x => [x.item, x.cat, x.sis, x.input ?? '', x.sel ?? '', ket(x)])], widths: [48, 22, 14, 12, 10, 34], input: [], lists: [] },
+    ...(d.luar.length ? [{ name: 'TIDAK ADA DI DATASET', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM'], ...d.luar.map(x => [x.item, x.cat, x.sis])], widths: [48, 22, 14], input: [], lists: [] }] : [])
+  ]));
+  toast(fmt(d.items.length) + ' item diexport');
+}
+on('click', '#ri-muat', () => muatRekapItem());
+on('click', '#ri-xlsx', () => riExcel());
+on('click', '[data-ri]', b => { RI.jenis = b.dataset.ri; paintRI(); });
+on('input', '#ri-q', t => { RI.q = t.value; riTabel(); });
+
 function petugasCard() {
   if (!syReady()) return `<label class="fld"><span>Satu nama per baris <small>— muncul sebagai pilihan di “Pilih Nama”</small></span><textarea id="set-pt" rows="6">${esc(S.petugas.join('\n'))}</textarea></label><button class="btn pri" id="set-save">Simpan daftar petugas</button>`;
   const per = Array.from({ length: TIM_MAX }, (_, i) => [i + 1, teamText(i + 1)]).filter(x => x[1]);
@@ -1662,6 +1946,8 @@ function vDataset() {
     <label class="drop" id="drop" ${dsBusy ? 'hidden' : ''}><input type="file" id="imp-f" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden><b>Pilih file Excel atau CSV</b><span>atau seret file ke sini</span></label>
     <details class="paste" ${dsBusy ? 'hidden' : ''}><summary>Atau tempel data dari Excel / Google Sheets</summary><textarea id="imp-x" rows="6" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></details>
     <div id="up-body" class="prev"></div></div></div>
+  <div class="card" id="stok-card"><div class="card-h"><h3>Upload QTY SISTEM</h3><span class="sub">Inventory Summary (.csv atau .xlsx), dipakai tab PIC dan rekap</span></div><div class="card-b" id="stok-body"></div></div>
+  <div class="card"><div class="card-h"><h3>Rekap per item</h3><div class="r"><button type="button" class="btn sm" id="ri-xlsx">Unduh Excel</button><button type="button" class="btn sm pri" id="ri-muat">Tampilkan</button></div></div><div id="ri-body"></div></div>
   <div class="card"><div class="card-h"><h3>${on ? 'Dataset di Google Sheet' : 'Dataset per Tim'}</h3>${on ? '<div class="r"><button type="button" class="btn sm" data-ds="reload">Muat ulang</button><button type="button" class="btn sm dng" data-ds="wipe" id="ds-wipe" disabled>Hapus semua dataset</button></div>' : ''}</div><div id="ds-table"></div></div>
   <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><label class="btn sm" style="cursor:pointer">Upload perbaikan<input type="file" id="ck-f" accept=".xlsx,.xlsm,.csv" hidden></label><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
   <div class="grid2" style="margin-top:0">
@@ -1672,7 +1958,8 @@ function vDataset() {
       <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
       <div class="acts"><button class="btn dng" data-bk="wipe">Hapus data di perangkat ini</button></div></div></div>
   </div></div>`;
-  paintUpload(); paintDsTable(); paintCocok();
+  paintUpload(); paintDsTable(); paintCocok(); paintStok(); paintRI();
+  if (on && !STOK && !stokErr) muatStok();
   if (on && !dsBusy && (!DSINFO || Date.now() - dsAt > 30000)) loadDsInfo();
 }
 let prevT = 0; on('input', '#imp-x', t => {
@@ -1687,10 +1974,20 @@ on('change', '#imp-f', t => { const f = t.files[0]; t.value = ''; if (f) openFil
 on('dragover', '#drop', (t, e) => e.preventDefault());
 on('drop', '#drop', (t, e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 on('change', '#up-sheet', t => { UPL.sheet = t.value; pickTarget(); paintUpload(); });
-on('change', '#up-tim', t => { UPL.tim = t.value; if (t.value !== 'all') UI.impTarget = t.value; paintUpload(); });
+on('change', '#up-tim', t => { UPL.tim = t.value; if (t.value !== 'all' && t.value !== 'blok') UI.impTarget = t.value; paintUpload(); });
+on('change', '#up-master', t => { UPL.master = t.checked; paintUpload(); });
+on('change', '[data-bagi]', t => { UPL.bagi[+t.dataset.bagi] = t.value; UPL.bukaBagi = true; paintUpload(); });
 on('change', '#up-mode', t => { UI.impMode = t.value; });
 on('click', '[data-up]', () => { UPL = null; const x = $('#imp-x'); if (x) x.value = ''; paintUpload(); });
-on('click', '#imp-go', () => { if (!impRes) return; const mode = $('#up-mode').value; if (syReady()) uploadSheet(impRes, mode); else applyImport(impRes, mode); });
+on('click', '#imp-go', async () => {
+  if (!impRes) return; const mode = $('#up-mode').value;
+  if (!syReady()) return applyImport(impRes, mode);
+  const bagi = UPL && UPL.tim === 'blok' && MASTER ? Object.assign({}, UPL.bagi) : null;
+  if (await uploadSheet(impRes, mode) && bagi) {
+    try { MASTER = susunMaster(await api('master_simpan', { bagi, nama: S.session.nama || 'ADMIN' }, 60000)); }
+    catch (e) { toast('Pembagian blok belum tersimpan: ' + pesanBaru(e), 'err'); }
+  }
+});
 /* import lokal: hanya bila aplikasi dibuka tanpa sambungan ke Sheet */
 async function applyImport(res, mode) {
   if (!res || !res.rows.length) return;
@@ -1719,7 +2016,7 @@ async function applyImport(res, mode) {
 }
 on('click', '[data-ds]', async b => {
   const t = +b.dataset.t, a = b.dataset.ds;
-  if (a === 'reload') { DSINFO = null; paintDsTable(); loadDsInfo(); loadPetugas().then(() => { const el = $('#ds-pt'); if (el) el.innerHTML = petugasCard(); }); }
+  if (a === 'reload') { DSINFO = null; STOK = null; stokErr = ''; paintDsTable(); paintStok(); muatStok(); loadDsInfo(); loadPetugas().then(() => { const el = $('#ds-pt'); if (el) el.innerHTML = petugasCard(); }); }
   else if (a === 'wipe') hapusDataset(Array.from({ length: TIM_MAX }, (_, i) => i + 1));
   else if (a === 'imp') { UI.impTarget = String(t); if (UPL && UPL.sheet !== '*') { UPL.tim = String(t); paintUpload(); } $('#imp-card').scrollIntoView({ block: 'start' }); if (!UPL) $('#imp-f').click(); }
   else if (a === 'del') {
