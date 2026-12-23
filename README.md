@@ -1,4 +1,4 @@
-# Grand SO 2026
+# Grand SO DC 2026
 
 Aplikasi bantu Stock Opname: pilih **Tim** dan **Nama**, isi **QTY FISIK** per BIN / ITEM, catat **Item Temuan**, dan setiap isian **langsung terkirim** ke Google Sheets. Baris daftar (BIN / ITEM / CATEGORY) bisa ditambah, diubah, dan dihapus langsung dari aplikasi. Nama petugas muncul sesuai Tim, dan dataset diupload dari file Excel lewat menu **Dataset** (penghubung versi 1.4).
 
@@ -68,6 +68,14 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 
 Koreksi admin hanya berlaku bila login diaktifkan di Vercel.
 
+## Password Tim, kunci per rak, dan jam input (versi 1.7)
+
+- **Password Tim**: akun Stock Opname tidak pakai kata sandi akun. Setelah memilih Tim, masukkan password Tim itu. Passwordnya ada di tab `PASS TIM` (baris 1 judul, `TIM | PASS`); huruf besar / kecil dianggap sama. Tim tanpa password tidak bisa dibuka. Pakai password yang tidak mudah ditebak; menggantinya di Sheet langsung mengeluarkan perangkat yang memakai password lama.
+- **Kunci per rak**: rak = huruf di depan BIN (`A1.1` → rak A, `LP1` → rak LP). Di menu Hitung, penginput menekan **Kunci** pada rak yang sudah selesai. Isian rak itu tidak bisa diubah lagi; hanya admin yang bisa **Buka**. Selisihnya tetap masuk Hitungan 2 saat Tim menekan Submit. Daftar rak terkunci disimpan di tab `KUNCI RAK`.
+- **Jam Input** (admin): jam isian pertama dan terakhir tiap Tim, dan rincian per jam: BIN, item, jumlah, dan siapa yang mengisi. Yang tercatat adalah waktu terakhir tiap baris diisi.
+
+Urutan memperbarui: deploy `Code.gs` versi 1.7 dulu, baru terbitkan aplikasinya. Aplikasi lama tetap jalan dengan script baru, tetapi aplikasi baru butuh script 1.7 untuk membuka Tim.
+
 ## Pasang penghubung (sekali)
 
 1. Buka Google Sheet, lalu **Ekstensi > Apps Script**.
@@ -88,12 +96,11 @@ Koreksi admin hanya berlaku bila login diaktifkan di Vercel.
 |---|---|
 | `APPS_SCRIPT_URL` | URL web app Apps Script (berakhiran /exec) |
 | `APPS_SCRIPT_TOKEN` | sama dengan CFG.TOKEN di Apps Script |
-| `SANDI_ADMIN` | kata sandi akun admin (menu Rekap dan Dataset) |
-| `SANDI_PENGISI` | kata sandi akun Stock Opname (menu Hitung dan Item Temuan) |
+| `SANDI_ADMIN` | kata sandi akun admin (menu Rekap, Jam Input, dan Dataset) |
 
 3. Deploy. Setiap mengubah variabel di atas, **Redeploy**.
 
-Login aktif bila `SANDI_ADMIN` atau `SANDI_PENGISI` diisi; pakai minimal 8 karakter dan bedakan keduanya. Sesi berlaku 14 hari dan putus bila kata sandi diganti.
+Login aktif bila `SANDI_ADMIN` diisi; pakai minimal 8 karakter. Akun Stock Opname memakai password Tim dari tab `PASS TIM`, jadi `SANDI_PENGISI` sudah tidak dipakai. Sesi berlaku 14 hari dan putus bila kata sandi atau password Tim diganti.
 
 Paket Hobby Vercel hanya untuk pemakaian pribadi / non-komersial.
 
@@ -103,6 +110,6 @@ Buka `index.html`, ketuk **Belum tersambung ke Sheet** di bagian atas, isi URL w
 
 ## Keamanan
 
-**Tanpa `SANDI_ADMIN` / `SANDI_PENGISI`, aplikasi terbuka:** siapa pun yang tahu alamatnya bisa melihat, mengubah, dan menghapus data SO. Dengan login aktif, server menolak permintaan tanpa sesi, hanya admin yang bisa upload/hapus dataset, dan akun pengisi tidak menerima QTY SISTEM. Bagikan alamatnya hanya ke tim. Perubahan baris dicatat di tab `LOG_APP`, dan Google Sheets menyimpan riwayat versi untuk memulihkan.
+**Tanpa `SANDI_ADMIN`, aplikasi terbuka (password Tim juga tidak diperiksa):** siapa pun yang tahu alamatnya bisa melihat, mengubah, dan menghapus data SO. Dengan login aktif, server menolak permintaan tanpa sesi, hanya admin yang bisa upload/hapus dataset, dan akun pengisi tidak menerima QTY SISTEM. Bagikan alamatnya hanya ke tim. Perubahan baris dicatat di tab `LOG_APP`, dan Google Sheets menyimpan riwayat versi untuk memulihkan.
 
 Repo ini publik. **Jangan** commit token, URL web app, data stok, atau nama petugas.

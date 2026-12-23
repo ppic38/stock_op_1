@@ -2,29 +2,46 @@
 // Rahasia TIDAK ditulis di kode. Isi di Vercel: Settings > Environment Variables
 //   APPS_SCRIPT_URL    alamat web app (berakhiran /exec)
 //   APPS_SCRIPT_TOKEN  sama persis dengan CFG.TOKEN di Apps Script
-//   SANDI_ADMIN        kata sandi akun admin   (opsional)
-//   SANDI_PENGISI      kata sandi akun pengisi (opsional)
-// Login aktif bila SANDI_ADMIN atau SANDI_PENGISI diisi. Tanpa keduanya, siapa pun yang
-// membuka alamat aplikasi bisa membaca dan mengubah data SO.
+//   SANDI_ADMIN        kata sandi akun admin
+// Login aktif bila SANDI_ADMIN diisi. Akun Stock Opname tidak punya password akun: tiap Tim
+// dibuka dengan passwordnya sendiri dari tab PASS TIM di Google Sheet (diperiksa Apps Script).
+// Tanpa SANDI_ADMIN, siapa pun yang membuka alamat aplikasi bisa membaca dan mengubah data SO.
+// SANDI_PENGISI sudah tidak dipakai, boleh dihapus.
 
 const zlib = require('zlib'), crypto = require('crypto');
 
-const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan', 'kunci', 'buka_kunci', 'pasangan', 'hitung2', 'hitung2_status', 'hitung2_simpan', 'hitung2_kunci', 'hitung2_rinci', 'koreksi2'];
+const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan', 'kunci', 'buka_kunci', 'pasangan', 'hitung2', 'hitung2_status', 'hitung2_simpan', 'hitung2_kunci', 'hitung2_rinci', 'koreksi2', 'kunci_rak', 'buka_rak'];
 // ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM, buka kunci dan pasangan hitungan kedua
-const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan', 'buka_kunci', 'pasangan', 'hitung2_status', 'hitung2_rinci', 'koreksi2'];
-const AKUN = { admin: 'SANDI_ADMIN', pengisi: 'SANDI_PENGISI' };
+const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan', 'buka_kunci', 'pasangan', 'hitung2_status', 'hitung2_rinci', 'koreksi2', 'buka_rak'];
+// yang boleh dipakai sesi Tim; selain ping/petugas/items hanya untuk Timnya sendiri
+const AKSI_TIM = ['ping', 'petugas', 'items', 'petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci'];
+const TIM_SENDIRI = ['petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci'];
 const SESI_HARI = 14;
 
-const adaAkun = a => Object.prototype.hasOwnProperty.call(AKUN, a);
 const hash = s => crypto.createHash('sha256').update(s).digest();
 const sama = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
-// sesi = akun.kedaluwarsa.tanda; tanda ikut berubah bila kata sandi atau token diganti
+// sesi admin = admin.kedaluwarsa.tanda; tanda ikut berubah bila kata sandi atau token diganti
+// sesi Tim   = t<no>.kedaluwarsa.penandaPassword.tanda; penanda dicocokkan Apps Script di tiap permintaan
 const tanda = (data, sandi, token) => crypto.createHmac('sha256', token + '\n' + sandi).update(data).digest('base64url');
+const tandaTim = (data, token) => tanda(data, '\nsesi-tim', token);
+const masihBerlaku = sampai => Number(sampai) > Date.now();
 function cekSesi(sesi, env, token) {
-  const [akun, sampai, ttd] = String(sesi || '').split('.');
-  const sandi = adaAkun(akun) ? env(AKUN[akun]) : '';
-  return sandi && ttd && Number(sampai) > Date.now() && sama(ttd, tanda(akun + '.' + sampai, sandi, token)) ? akun : '';
+  const b = String(sesi || '').split('.');
+  if (b.length === 4) {
+    const [akun, sampai, cap, ttd] = b;
+    if (!/^t([1-9]|10)$/.test(akun) || !masihBerlaku(sampai) || !sama(ttd, tandaTim(akun + '.' + sampai + '.' + cap, token))) return null;
+    return { peran: 'tim', tim: Number(akun.slice(1)), cap };
+  }
+  const [akun, sampai, ttd] = b, sandi = env('SANDI_ADMIN');
+  return akun === 'admin' && sandi && ttd && masihBerlaku(sampai) && sama(ttd, tanda(akun + '.' + sampai, sandi, token)) ? { peran: 'admin' } : null;
 }
+const tunda = () => new Promise(r => setTimeout(r, 1000));      // memperlambat tebak-tebakan
+async function keScript(url, isi) {
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(isi), redirect: 'follow' });
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+const SCRIPT_ERROR = 'Script di Google error atau aksesnya belum "Siapa saja". Cek Apps Script (sering karena token tanpa tanda kutip), lalu deploy Versi baru.';
 
 // Daftar nama item disimpan terenkripsi (repo publik); dibuka dengan token yang sama.
 let items = null, itemsKey = '';
@@ -43,7 +60,7 @@ module.exports = async (req, res) => {
   const env = k => String(process.env[k] || '').trim();
   const url = env('APPS_SCRIPT_URL'), token = env('APPS_SCRIPT_TOKEN');
   const missing = ['APPS_SCRIPT_URL', 'APPS_SCRIPT_TOKEN'].filter(k => !env(k));
-  const login = Object.values(AKUN).some(k => env(k));
+  const login = !!env('SANDI_ADMIN');
   const fail = error => res.status(200).json({ ok: false, error });
 
   if (req.method === 'GET') return res.status(200).json({ ok: true, proxy: true, ready: !missing.length, missing, login });
@@ -58,24 +75,38 @@ module.exports = async (req, res) => {
   if (!body) return fail('Kiriman tidak terbaca.');
 
   if (body.action === 'masuk') {
-    const akun = String(body.akun || '');
     if (!login) return fail('Login belum diaktifkan di Vercel.');
-    if (!adaAkun(akun)) return fail('Akun tidak dikenal.');
-    const sandi = env(AKUN[akun]);
-    if (!sandi) return fail(`Akun ${akun === 'admin' ? 'Admin' : 'Stock Opname'} belum punya kata sandi. Isi ${AKUN[akun]} di Vercel, lalu Redeploy.`);
-    if (!sama(String(body.sandi || '').trim(), sandi)) {
-      await new Promise(r => setTimeout(r, 1000));              // memperlambat tebak-tebakan
-      return fail('Kata sandi salah.');
+    const akun = String(body.akun || ''), sampai = Date.now() + SESI_HARI * 864e5;
+    if (akun === 'admin') {
+      const sandi = env('SANDI_ADMIN');
+      if (!sama(String(body.sandi || '').trim(), sandi)) { await tunda(); return fail('Kata sandi salah.'); }
+      const data = 'admin.' + sampai;
+      return res.status(200).json({ ok: true, akun, sesi: data + '.' + tanda(data, sandi, token) });
     }
-    const data = akun + '.' + (Date.now() + SESI_HARI * 864e5);
-    return res.status(200).json({ ok: true, akun, sesi: data + '.' + tanda(data, sandi, token) });
+    if (akun !== 'tim') return fail('Akun tidak dikenal.');
+    const tim = Number(body.tim), pass = String(body.sandi || '').trim();
+    if (!Number.isInteger(tim) || tim < 1 || tim > 10) return fail('Pilih Tim dulu.');
+    if (!pass) return fail('Isi password Tim.');
+    let j;
+    try { j = await keScript(url, { action: 'masuk_tim', token, tim, pass }); }
+    catch (e) { return fail('Server tidak bisa menghubungi Google. Coba lagi.'); }
+    if (!j) return fail(SCRIPT_ERROR);
+    if (!j.ok) {
+      if (j.salah) await tunda();
+      return fail(/Aksi tidak dikenal/.test(j.error || '') ? 'Script di Google belum versi 1.7. Tempel Code.gs terbaru, lalu Deploy versi baru.' : j.error || 'Server menolak.');
+    }
+    const data = 't' + tim + '.' + sampai + '.' + j.cap;
+    return res.status(200).json({ ok: true, akun, tim, sesi: data + '.' + tandaTim(data, token) });
   }
 
-  let peran = 'admin';
+  let s = { peran: 'admin' };
   if (login) {
-    peran = cekSesi(body.sesi, env, token);
-    if (!peran) return res.status(200).json({ ok: false, masuk: true, error: 'Sesi berakhir atau belum masuk. Silakan masuk lagi.' });
-    if (peran !== 'admin' && KHUSUS_ADMIN.includes(body.action)) return fail('Hanya akun admin yang boleh melakukan ini.');
+    s = cekSesi(body.sesi, env, token);
+    if (!s) return res.status(200).json({ ok: false, masuk: true, error: 'Sesi berakhir atau belum masuk. Silakan masuk lagi.' });
+    if (s.peran === 'tim') {
+      if (!AKSI_TIM.includes(body.action)) return fail(KHUSUS_ADMIN.includes(body.action) ? 'Hanya akun admin yang boleh melakukan ini.' : ACTIONS.includes(body.action) ? 'Tidak tersedia untuk akun Stock Opname.' : 'Aksi tidak dikenal.');
+      if (TIM_SENDIRI.includes(body.action) && Number(body.tim) !== s.tim) return res.status(200).json({ ok: false, perluPass: Number(body.tim) || 0, error: 'Isi password TIM ' + (Number(body.tim) || '?') + ' dulu.' });
+    }
   }
 
   if (body.action === 'items') {                    // dijawab di sini, tidak diteruskan ke Google
@@ -86,14 +117,13 @@ module.exports = async (req, res) => {
 
   try {
     // hanya penghubung yang menentukan siapa admin (boleh mengoreksi yang terkunci); butuh login aktif
-    const kirim = Object.assign({}, body, { token, admin: login && peran === 'admin' }); delete kirim.sesi;
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify(kirim), redirect: 'follow' });
-    const text = await r.text();
-    let j;
-    try { j = JSON.parse(text); }
-    catch (e) { return fail('Script di Google error atau aksesnya belum "Siapa saja". Cek Apps Script (sering karena token tanpa tanda kutip), lalu deploy Versi baru.'); }
-    // hitung buta: akun pengisi tidak menerima QTY SISTEM
-    if (peran !== 'admin' && body.action === 'dataset' && j && Array.isArray(j.rows)) for (const x of j.rows) { delete x.sis; delete x.h2; }
+    const kirim = Object.assign({}, body, { token, admin: login && s.peran === 'admin' });
+    delete kirim.sesi; delete kirim.timSesi; delete kirim.cap;
+    if (s.peran === 'tim') { kirim.timSesi = s.tim; kirim.cap = s.cap; if (TIM_SENDIRI.includes(body.action)) kirim.tim = s.tim; }
+    const j = await keScript(url, kirim);
+    if (!j) return fail(SCRIPT_ERROR);
+    // hitung buta: akun Stock Opname tidak menerima QTY SISTEM
+    if (s.peran !== 'admin' && body.action === 'dataset' && Array.isArray(j.rows)) for (const x of j.rows) { delete x.sis; delete x.h2; }
     return res.status(200).json(j);
   } catch (e) {
     return fail('Server tidak bisa menghubungi Google. Cek APPS_SCRIPT_URL di Vercel, lalu coba lagi.');

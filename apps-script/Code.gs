@@ -1,7 +1,7 @@
 /*
 =====================================================================
- GRAND SO 2026 - PENGHUBUNG APLIKASI <-> GOOGLE SHEETS (Apps Script)
- Versi 1.4.0
+ GRAND SO DC 2026 - PENGHUBUNG APLIKASI <-> GOOGLE SHEETS (Apps Script)
+ Versi 1.7.0
 =====================================================================
 
  FUNGSI
@@ -54,7 +54,7 @@
      > Versi: Versi baru > Deploy. (URL tetap sama.)
 
  Tes cepat: buka  URL_ANDA/exec?action=ping  di browser. Hasil yang benar:
-   {"ok":true,"app":"GRAND SO 2026","version":"1.4.0","configured":true,...}
+   {"ok":true,"app":"GRAND SO DC 2026","version":"1.7.0","configured":true,...}
 
  MEMPERBARUI DARI VERSI LAMA
  ---------------------------
@@ -64,6 +64,16 @@
  Versi 1.2.0 menambah: tambah, ubah, dan hapus baris daftar dari aplikasi.
  Versi 1.3.0 menambah: nama petugas per TIM, upload dan hapus dataset.
  Versi 1.4.0 menambah: Master Item, pembagian blok per TIM, upload QTY SISTEM.
+ Versi 1.6.0 menambah: submit & kunci hitungan, lembar HITUNGAN 2, koreksi admin.
+ Versi 1.7.0 menambah: password tiap Tim (tab PASS TIM) dan kunci input per rak
+ (tab KUNCI RAK).
+
+ TAB PASS TIM (baris 1 = judul)
+ ------------------------------
+   TIM | PASS            contoh:  TIM 1 | rahasia-tim-satu
+ Dipakai masuk akun Stock Opname. Huruf besar / kecil dianggap sama. Tim tanpa
+ password tidak bisa dibuka. Mengganti password mengeluarkan perangkat yang
+ masih memakai password lama. Script hanya membaca tab ini.
 
  KEAMANAN
  --------
@@ -152,7 +162,7 @@
 =====================================================================
 */
 
-var VERSION = '1.6.0';
+var VERSION = '1.7.0';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -174,6 +184,8 @@ var CFG = {
   KUNCI_SHEET: 'KUNCI HITUNG',   // status submit & kunci, Tim penghitung ulang, PIC hitungan 2
   H2_SHEET: 'HITUNGAN 2',        // baris selisih yang dihitung ulang; hitungan 1 tetap di tab TIM
   KOREKSI_SHEET: 'KOREKSI',      // catatan perubahan admin sesudah dikunci
+  PASS_SHEET: 'PASS TIM',        // password tiap TIM (kolom A TIM, kolom B password), hanya dibaca
+  RAK_SHEET: 'KUNCI RAK',        // rak yang dikunci (TIM, huruf rak, oleh, waktu)
   MAX_ROWS_PER_REQUEST: 3000
 };
 
@@ -200,7 +212,7 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
     var act = String(p.action || 'ping').toLowerCase();
-    if (/^(submit|baris|import|kosongkan|petugas_tambah|master_simpan|stok_simpan|kunci|buka_kunci|pasangan|hitung2_simpan|hitung2_kunci|koreksi2)$/.test(act)) throw new Error('Aksi ' + act + ' harus lewat POST.');
+    if (/^(submit|baris|import|kosongkan|petugas_tambah|master_simpan|stok_simpan|kunci|buka_kunci|pasangan|hitung2_simpan|hitung2_kunci|koreksi2|masuk_tim|kunci_rak|buka_rak)$/.test(act)) throw new Error('Aksi ' + act + ' harus lewat POST.');
     return json_(handle_(act, p));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -221,10 +233,18 @@ function doPost(e) {
 function handle_(act, p) {
   if (act === 'ping') {
     var configured = !!CFG.TOKEN && CFG.TOKEN !== DEFAULT_TOKEN;
-    return { ok: true, app: 'GRAND SO 2026', version: VERSION, configured: configured,
+    return { ok: true, app: 'GRAND SO DC 2026', version: VERSION, configured: configured,
              tokenOk: configured && String(p.token || '') === CFG.TOKEN };
   }
   checkToken_(p.token);
+  // sesi Tim dari penghubung Vercel: password di tab PASS TIM masih sama?
+  if (p.timSesi) {
+    var ts = parseTim_(p.timSesi), pw = passTim_(ts);
+    if (!pw || capPass_(ts, pw) !== String(p.cap || '')) return { ok: false, masukTim: ts, error: 'Password TIM ' + ts + ' sudah diganti. Masuk lagi.' };
+  }
+  if (act === 'masuk_tim') return actionMasukTim_(p);
+  if (act === 'kunci_rak') return withLock_(function () { return actionKunciRak_(p); });
+  if (act === 'buka_rak') return withLock_(function () { return actionBukaRak_(p); });
   if (act === 'dataset') return actionDataset_(p);
   if (act === 'status') return actionStatus_();
   if (act === 'petugas') return actionPetugas_();
@@ -246,7 +266,7 @@ function handle_(act, p) {
   if (act === 'master_simpan') return withLock_(function () { return actionMasterSimpan_(p); });
   if (act === 'stok') return actionStok_();
   if (act === 'stok_simpan') return withLock_(function () { return actionStokSimpan_(p); });
-  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan.');
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak.');
 }
 
 function json_(obj) {
@@ -291,7 +311,7 @@ function actionDataset_(p) {
     var q = ulang[kunciH2_(b, it, st === CFG.STATUS_TEMUAN) + '|' + f];
     if (q && q.length) rows[rows.length - 1].h2 = q.shift();
   }
-  return { ok: true, tim: tim, count: rows.length, rows: rows, ver: datasetVer_(tim), kunci: ringkasKunci_(bacaKunci_()[tim]) };
+  return { ok: true, tim: tim, count: rows.length, rows: rows, ver: datasetVer_(tim), kunci: ringkasKunci_(bacaKunci_()[tim]), rak: bacaRak_()[tim] || {} };
 }
 
 /* ===================================================================
@@ -376,11 +396,19 @@ function actionSubmit_(p) {
   }
 
   var res = { ok: true, tim: tim, updated: 0, cleared: 0, temuanUpdated: 0, appended: 0, deleted: 0,
-              missing: [], invalid: [], conflicts: [], conflictCount: 0, at: now };
+              missing: [], invalid: [], conflicts: [], conflictCount: 0, at: now, rak: [] };
+  var rakKunci = bacaRak_()[tim] || {}, admin = p.admin === true;
+  var rakTerkunci = function (b) { return !!rakKunci[rak_(b)]; };
+  var tolakRak = function (b, it, hapus) {
+    if (res.rak.length >= 500) return;
+    var o = { bin: clean_(b), item: clean_(it), rak: rak_(b) };
+    if (hapus) o.hapus = true;
+    res.rak.push(o);
+  };
   var used = {}, touched = [], edits = [], addList = [], seenNew = {};
   var rekam = function (b, it, lama, baru) {
     var a = toInt_(lama);
-    if (koreksi && (a === null ? '' : a) !== baru) catat.push([now, 'TIM ' + tim, clean_(b), clean_(it), '1', a === null ? '' : a, baru, nama]);
+    if ((koreksi || rakTerkunci(b)) && (a === null ? '' : a) !== baru) catat.push([now, 'TIM ' + tim, clean_(b), clean_(it), '1', a === null ? '' : a, baru, nama]);
   };
 
   // ---- 1. baris dataset
@@ -399,6 +427,11 @@ function actionSubmit_(p) {
     var empty = (x.fisik === null || x.fisik === undefined || x.fisik === '');
     if (empty && x.clear !== true) return;                     // tidak ada hitungan -> abaikan
     used[idx] = true;
+    if (!admin && rakTerkunci(bin[idx])) {                     // angka yang sama dibiarkan, perubahan ditolak
+      var tetap = empty ? String(fis[idx]) === '' : toIntStrict_(x.fisik) !== null && toInt_(fis[idx]) === toIntStrict_(x.fisik);
+      if (!tetap) tolakRak(x.bin, x.item);
+      return;
+    }
     if (empty) {                                               // hapus sengaja
       rekam(bin[idx], item[idx], fis[idx], '');
       fis[idx] = ''; nam[idx] = ''; wak[idx] = ''; touched.push(idx); res.cleared++; return;
@@ -423,6 +456,12 @@ function actionSubmit_(p) {
     if (why) { if (res.invalid.length < 500) res.invalid.push({ bin: b2, item: i2, why: why }); return; }
     if (idMap.hasOwnProperty(id)) {
       var idx = idMap[id];
+      if (!admin && (rakTerkunci(bin[idx]) || rakTerkunci(b2))) {    // baris lama atau tujuan di rak terkunci
+        if (!(norm_(bin[idx]) === b2 && norm_(item[idx]) === i2 && toInt_(fis[idx]) === v)) {
+          if (res.rak.length < 500) res.rak.push({ bin: b2, item: i2, rak: rak_(rakTerkunci(b2) ? b2 : bin[idx]) });
+        }
+        return;
+      }
       noteConflict_(res, fis[idx], v, nam[idx], b2, i2);
       rekam(b2, i2, fis[idx], v);
       fis[idx] = v; nam[idx] = clean_(x.nama) || nama; wak[idx] = tsStr_(x.ts, now);
@@ -431,6 +470,7 @@ function actionSubmit_(p) {
       touched.push(idx); res.temuanUpdated++;
     } else if (!seenNew[id]) {
       seenNew[id] = true;
+      if (!admin && rakTerkunci(b2)) { tolakRak(b2, i2); return; }
       addList.push({ id: id, bin: b2, item: i2, cat: c2, v: v, nama: clean_(x.nama) || nama, ts: tsStr_(x.ts, now) });
     }
   });
@@ -480,6 +520,7 @@ function actionSubmit_(p) {
     if (!id || inTem[id] || !idMap.hasOwnProperty(id)) return;
     var j = idMap[id];
     if (sta && !/TEMUAN/i.test(String(sta[j]))) return;          // hanya baris BARANG TEMUAN
+    if (!admin && rakTerkunci(bin[j])) { tolakRak(bin[j], item[j], true); return; }
     if (delIdx.indexOf(j) < 0) delIdx.push(j);
   });
   delIdx.sort(function (a, b) { return b - a; });
@@ -490,7 +531,7 @@ function actionSubmit_(p) {
     else t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).clearContent();
   });
   res.deleted = delIdx.length;
-  if (catat.length) { catatKoreksi_(catat); susunHitung2_(tim, bacaKunci_()); }   // daftar hitungan 2 ikut disesuaikan
+  if (catat.length) { catatKoreksi_(catat); if (koreksi) susunHitung2_(tim, bacaKunci_()); }   // daftar hitungan 2 ikut disesuaikan
 
   logSubmit_(tim, nama, res);
   return res;
@@ -503,11 +544,16 @@ function actionBaris_(p) {
   var tim = parseTim_(p.tim), nama = clean_(p.nama) || 'APP', op = clean_(p.op).toLowerCase();
   if (op !== 'tambah' && op !== 'ubah' && op !== 'hapus') throw new Error('op harus tambah, ubah, atau hapus.');
   cekVer_(tim, p);
-  var koreksi = cekKunci_(tim, p);
+  var koreksi = cekKunci_(tim, p), rakKunci = bacaRak_()[tim] || {}, kenaRak = false;
+  var cekRak = function (b0) {
+    if (!rakKunci[rak_(b0)]) return;
+    if (p.admin !== true) throw new Error('TERKUNCI: rak ' + rak_(b0) + ' TIM ' + tim + ' sudah dikunci. Hanya admin yang bisa mengubah.');
+    kenaRak = true;
+  };
   var sesudah = function (bin0, item0, lama, baru) {
-    if (!koreksi) return;
+    if (!koreksi && !kenaRak) return;
     catatKoreksi_([[now, 'TIM ' + tim, bin0, item0, '1 (' + op + ' baris)', lama, baru, nama]]);
-    susunHitung2_(tim, bacaKunci_());
+    if (koreksi) susunHitung2_(tim, bacaKunci_());
   };
   var t = openTab_(tim, true), C = t.col, now = nowStr_();
   var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true), sta = readCol_(t, 'STATUS', true);
@@ -520,6 +566,7 @@ function actionBaris_(p) {
   if (op !== 'hapus' && (!b || !it)) throw new Error('BIN dan ITEM wajib diisi.');
 
   if (op === 'tambah') {
+    cekRak(b);
     if (sudahAda(-1)) throw new Error('BIN + ITEM itu sudah ada di TIM ' + tim + '.');
     var last = -1;
     for (i = 0; i < t.n; i++) if (clean_(bin[i]) || clean_(item[i])) last = i;
@@ -546,6 +593,8 @@ function actionBaris_(p) {
   }
   if (idx < 0 || key === '|') throw new Error('Baris tidak ditemukan di Sheet (mungkin sudah diubah). Tarik data dulu, lalu ulangi.');
   var row = t.first + idx;
+  cekRak(bin[idx]);
+  if (op !== 'hapus') cekRak(b);
 
   if (op === 'hapus') {
     var isi = t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).getDisplayValues()[0];
@@ -758,6 +807,7 @@ function cekKunci_(tim, p) {
 }
 // dataset TIM diganti: kunci dilepas, daftar hitungan 2 lama dibuang (angkanya dicatat)
 function hapusKunci_(tim) {
+  var rak = bacaRak_(); if (rak[tim]) { delete rak[tim]; tulisRak_(rak); }
   var info = bacaKunci_(), k = info[tim];
   if (k.waktu || k.waktu2) { k.oleh = ''; k.waktu = ''; k.oleh3 = ''; k.waktu2 = ''; tulisKunci_(info); }
   var semua = bacaH2_(), milik = semua.filter(function (x) { return x.tim === tim; });
@@ -977,7 +1027,7 @@ function actionHitung2Rinci_(p) {
   bacaH2_().forEach(function (x) {
     if (x.tim !== tim) return;
     var k = kunciH2_(x.bin, x.item, x.temuan), n = urut[k] || 0; urut[k] = n + 1;
-    rows.push({ bin: x.bin, item: x.item, temuan: x.temuan, n: n, sis: x.sis, h1: x.h1, h2: x.h2, pic2: x.pic2 });
+    rows.push({ bin: x.bin, item: x.item, temuan: x.temuan, n: n, sis: x.sis, h1: x.h1, h2: x.h2, pic2: x.pic2, waktu: x.waktu });
   });
   return { ok: true, tim: tim, rows: rows };
 }
@@ -999,6 +1049,73 @@ function actionKoreksi2_(p) {
   });
   if (res.updated) { tulisH2_(semua); catatKoreksi_(catat); }
   return res;
+}
+
+/* ===================================================================
+   PASSWORD TIM  (tab PASS TIM)  dan  KUNCI PER RAK  (tab KUNCI RAK)
+   =================================================================== */
+function passTim_(tim) {
+  var baris = bacaTabel_(CFG.PASS_SHEET, 2);
+  for (var i = 0; i < baris.length; i++) {
+    if (parseInt(clean_(baris[i][0]).replace(/\D/g, ''), 10) === tim) return String(baris[i][1]).trim();
+  }
+  return '';
+}
+// penanda password yang berlaku (bukan passwordnya): berubah bila password di tab diganti
+function capPass_(tim, pass) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(tim + '|' + pass.toUpperCase(), CFG.TOKEN, Utilities.Charset.UTF_8)).slice(0, 16);
+}
+function actionMasukTim_(p) {
+  var tim = parseTim_(p.tim), pass = passTim_(tim);
+  if (!pass) throw new Error('Password TIM ' + tim + ' belum diisi di tab ' + CFG.PASS_SHEET + '.');
+  if (String(p.pass == null ? '' : p.pass).trim().toUpperCase() !== pass.toUpperCase()) return { ok: false, salah: true, error: 'Password TIM ' + tim + ' salah.' };
+  return { ok: true, tim: tim, cap: capPass_(tim, pass) };
+}
+
+var RAK_HEAD = ['TIM', 'RAK', 'DIKUNCI OLEH', 'WAKTU KUNCI'];
+// rak = huruf di depan kode BIN: A1.1 -> A, LP1 -> LP
+function rak_(bin) { var m = /^[A-Z]+/.exec(norm_(bin)); return m ? m[0] : 'LAIN'; }
+function bacaRak_() {
+  var out = {};
+  bacaTabel_(CFG.RAK_SHEET, RAK_HEAD.length).forEach(function (b) {
+    var tim = parseInt(clean_(b[0]).replace(/\D/g, ''), 10), rak = norm_(b[1]);
+    if (!(tim >= 1 && tim <= CFG.TIM_MAX) || !rak) return;
+    (out[tim] = out[tim] || {})[rak] = { oleh: clean_(b[2]), waktu: clean_(b[3]) };
+  });
+  return out;
+}
+function tulisRak_(semua) {
+  var baris = [];
+  for (var t = 1; t <= CFG.TIM_MAX; t++) Object.keys(semua[t] || {}).sort().forEach(function (r) {
+    baris.push(['TIM ' + t, r, semua[t][r].oleh, semua[t][r].waktu]);
+  });
+  tulisTabel_(CFG.RAK_SHEET, RAK_HEAD, baris, RAK_HEAD.length);
+}
+function actionKunciRak_(p) {
+  var tim = parseTim_(p.tim), nama = namaPetugas_(p.nama), rak = norm_(p.rak);
+  if (!nama) throw new Error('Nama petugas wajib diisi.');
+  cekVer_(tim, p);
+  var semua = bacaRak_(), milik = semua[tim] || {};
+  if (!milik[rak]) {
+    var bin = readCol_(openTab_(tim, false), 'BIN', true);
+    if (!bin.some(function (b) { return clean_(b) && rak_(b) === rak; })) throw new Error('TIM ' + tim + ' tidak punya rak ' + rak + '.');
+    milik[rak] = { oleh: nama, waktu: nowStr_() };
+    semua[tim] = milik;
+    tulisRak_(semua);
+    logBaris_(tim, nama, milik[rak].waktu, 'KUNCI RAK ' + rak);
+  }
+  return { ok: true, tim: tim, rak: milik };
+}
+function actionBukaRak_(p) {
+  var tim = parseTim_(p.tim), nama = namaPetugas_(p.nama) || 'ADMIN', rak = norm_(p.rak);
+  var semua = bacaRak_(), milik = semua[tim] || {};
+  if (milik[rak]) {
+    delete milik[rak];
+    semua[tim] = milik;
+    tulisRak_(semua);
+    logBaris_(tim, nama, nowStr_(), 'BUKA KUNCI RAK ' + rak);
+  }
+  return { ok: true, tim: tim, rak: milik };
 }
 
 /* ===================================================================
@@ -1241,7 +1358,7 @@ function tsStr_(ts, fallback) {
    =================================================================== */
 function onOpen() {
   try {
-    SpreadsheetApp.getUi().createMenu('GRAND SO 2026')
+    SpreadsheetApp.getUi().createMenu('GRAND SO DC 2026')
       .addItem('Siapkan sheet (setup)', 'setup')
       .addItem('Cek progres semua TIM', 'menuProgres')
       .addItem('Tampilkan URL web app', 'menuUrl')
@@ -1276,7 +1393,7 @@ function setup() {
     msg.push('Tab dibuat: ' + CFG.LOG_SHEET);
   }
   if (CFG.TOKEN === DEFAULT_TOKEN) msg.push('\nPENTING: CFG.TOKEN belum diganti. Ganti dulu sebelum Deploy.');
-  showMsg_('Setup GRAND SO 2026', msg.join('\n'));
+  showMsg_('Setup GRAND SO DC 2026', msg.join('\n'));
   return msg;
 }
 
