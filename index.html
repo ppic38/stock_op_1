@@ -1300,7 +1300,7 @@ function vAtur2() {
 async function muatH2A() {
   if (H2A.sibuk || proxyPending || perluMasuk() || !rkSambung() || scriptP2 !== true) return paintH2A();
   H2A.sibuk = true; H2A.err = ''; paintH2A();
-  try { const j = await api('hitung2_status', {}, 120000); H2A.data = j.tims; H2A.part2 = j.part2; aturP2(j.part2.buka); } catch (e) { H2A.err = e.message; }
+  try { const j = await api('hitung2_status', {}, 120000); if (!S.daftar.length) await loadPetugas(); H2A.data = j.tims; H2A.part2 = j.part2; aturP2(j.part2.buka); } catch (e) { H2A.err = e.message; }
   H2A.sibuk = false; paintH2A();
 }
 function paintH2A() {
@@ -1308,12 +1308,13 @@ function paintH2A() {
   if (!rkSambung()) { el.innerHTML = '<div class="card"><div class="card-b hint">' + (proxyPending ? 'Menyambung…' : 'Belum tersambung ke Google Sheet.') + '</div></div>'; return; }
   const a = H2A.data, p = H2A.part2;
   const pilih = t => `<select data-pasang="${t.tim}" aria-label="Penghitung ulang TIM ${t.tim}">${Array.from({ length: TIM_MAX }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === t.oleh2 ? 'selected' : ''}>TIM ${n}${n === t.tim ? ' (sendiri)' : ''}</option>`).join('')}</select>`;
-  const pic = t => `<input class="flt" data-pic2="${t.tim}" list="h2-nama" value="${esc(t.pic2)}" placeholder="PIC tim" autocomplete="off" aria-label="PIC hitungan 2 TIM ${t.tim}" style="width:130px">`;
+  // anggota tim tidak berubah: PIC hitungan 2 = PIC tim yang dipilih menghitung ulang
+  const pic = t => { const o = peran(t.oleh2), nama = t.pic2 || o.pic; return nama ? `<b>${esc(nama)}</b>${o.hitung ? `<br><small class="muted">Penghitung: ${esc(o.hitung)}</small>` : ''}` : '<span class="faint">–</span>'; };
   const status = (ya, oleh, waktu) => ya ? `<span class="chip ok">Terkunci</span> <small class="muted">${esc(oleh)} · ${jam(waktu)}</small>` : '<span class="chip">Belum</span>';
   const tombol = (aksi, t, label) => `<button type="button" class="btn sm" data-h2a="${aksi}" data-tim="${t.tim}">${label}</button>`;
   const raks = t => Object.keys(t.rak2 || {}).sort(urutBin).map(r => `<button type="button" class="btn sm" data-h2a="bukarak" data-tim="${t.tim}" data-rak="${esc(r)}" title="Buka kunci rak ${esc(r)}">Buka ${esc(r)}</button>`).join(' ') || '<span class="faint">–</span>';
   const saklar = p ? `<div class="card p2-saklar"><div class="card-b"><div><span class="chip ${p.buka ? 'ok' : 'warn'}">${p.buka ? 'Dibuka' : 'Terkunci'}</span> ${p.buka ? `Tim sudah bisa melihat dan mengisi Hitungan 2. Dibuka ${esc(p.oleh)} ${waktuTeks(p.waktu)}.` : 'Isi Hitungan 2 belum terlihat oleh tim.'}</div><button type="button" class="btn big ${p.buka ? '' : 'pri'}" data-h2a="${p.buka ? 'tutup' : 'bukap2'}">${p.buka ? 'Kunci lagi Hitungan 2' : 'Buka kunci Hitungan 2'}</button></div></div>` : '';
-  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Tim Submit hitungan 1</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<datalist id="h2-nama">${nameList().map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Lihat') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Tim Submit hitungan 1</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Lihat') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
 }
 async function muatH2R(tim) {
   Object.assign(H2R, { tim, rows: [], sibuk: 'Memuat…', q: '', limit: 200 }); H2R.ubah.clear(); paintH2R();
@@ -1378,8 +1379,7 @@ async function aturH2(isi, pesan) {
   try { H2A.data = (await api('pasangan', isi, 120000)).tims; toast(pesan); } catch (e) { toast(e.message, 'err'); }
   paintH2A();
 }
-on('change', '[data-pasang]', t => aturH2({ pasangan: { [t.dataset.pasang]: +t.value } }, 'Tim penghitung disimpan'));
-on('change', '[data-pic2]', t => aturH2({ pic: { [t.dataset.pic2]: t.value.trim() } }, 'PIC hitungan 2 disimpan'));
+on('change', '[data-pasang]', t => aturH2({ pasangan: { [t.dataset.pasang]: +t.value }, pic: { [t.dataset.pasang]: peran(+t.value).pic } }, 'Tim penghitung disimpan'));
 
 /* ---------- 3. ITEM TEMUAN (bagian tersendiri: BIN · ITEM · CATEGORY · QTY FISIK) ---------- */
 function knownLists() {
