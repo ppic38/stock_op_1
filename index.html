@@ -988,7 +988,11 @@ on('click', '[data-act]', async (b) => {
     if (a === 'edit') openTemuanEdit(r);
     else if (await confirmBox({ title: 'Hapus item temuan?', msg: `<b>${esc(r.item)}</b> di BIN <b>${esc(r.bin)}</b> (${fmt(r.fisik)} pcs) akan dihapus.`, okText: 'Hapus', danger: true })) {
       if (manualRow(r)) { const salah = await rowOp('hapus', r.tim, r); if (salah) return toast(salah, 'err'); }
-      else { if (r.sent) S.tomb.push({ tim: r.tim, id: r.id }); S.rows.splice(S.rows.indexOf(r), 1); touch(true); }
+      else {
+        // selalu dicatat: yang masih dikirim belum bertanda "sent" tetapi bisa sudah tersimpan di Sheet; script mengabaikan id yang tidak ada
+        S.tomb.push({ tim: r.tim, id: r.id });
+        const i = S.rows.indexOf(r); if (i >= 0) S.rows.splice(i, 1); touch(true);
+      }
       renderTmList(); paintKpis(); toast('Item temuan dihapus');
     }
   }
