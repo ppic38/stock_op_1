@@ -8,6 +8,7 @@ Satu file HTML tanpa database. Data tersimpan di browser dan dikirim ke Google S
 |---|---|
 | `index.html` | Aplikasinya |
 | `apps-script/Code.gs` | Penghubung ke Google Sheets |
+| `apps-script/PIC.gs` | Opsional: mengisi tab PIC otomatis (cara pasang ada di kepala file) |
 | `api/sheet.js` | Perantara di Vercel |
 | `api/_items.js` | Daftar nama item untuk Item Temuan (terenkripsi) |
 | `tools/build-items.js` | Pembuat `api/_items.js` |
@@ -71,7 +72,7 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 | `APPS_SCRIPT_URL` | URL web app Apps Script (berakhiran /exec) |
 | `APPS_SCRIPT_TOKEN` | sama dengan CFG.TOKEN di Apps Script |
 | `SANDI_ADMIN` | kata sandi akun admin (menu Rekap dan Dataset) |
-| `SANDI_PENGISI` | kata sandi akun pengisi (menu Hitung dan Item Temuan) |
+| `SANDI_PENGISI` | kata sandi akun Stock Opname (menu Hitung dan Item Temuan) |
 
 3. Deploy. Setiap mengubah variabel di atas, **Redeploy**.
 

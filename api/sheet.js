@@ -61,7 +61,7 @@ module.exports = async (req, res) => {
     if (!login) return fail('Login belum diaktifkan di Vercel.');
     if (!adaAkun(akun)) return fail('Akun tidak dikenal.');
     const sandi = env(AKUN[akun]);
-    if (!sandi) return fail(`Akun ${akun} belum punya kata sandi. Isi ${AKUN[akun]} di Vercel, lalu Redeploy.`);
+    if (!sandi) return fail(`Akun ${akun === 'admin' ? 'Admin' : 'Stock Opname'} belum punya kata sandi. Isi ${AKUN[akun]} di Vercel, lalu Redeploy.`);
     if (!sama(String(body.sandi || '').trim(), sandi)) {
       await new Promise(r => setTimeout(r, 1000));              // memperlambat tebak-tebakan
       return fail('Kata sandi salah.');

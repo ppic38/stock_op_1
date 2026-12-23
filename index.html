@@ -79,15 +79,13 @@ textarea{width:100%;resize:vertical}
 .timb b{font-size:15px}.timb small{color:var(--muted);font-size:11.5px}
 .timb.on{border-color:var(--brand);background:var(--brand);color:#fff}.timb.on small{color:#cbd5e1}
 .start input#nama{flex:1;width:auto;padding:12px 14px;font-size:16px}
-.addn{display:flex;gap:8px;margin:12px 0 22px}
+.addn{display:flex;gap:8px;margin:-10px 0 22px}
 .timb .mem{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .timb .mem:empty{display:none}
 .timb .mem span{display:block;overflow:hidden;text-overflow:ellipsis}.timb .mem .mem2{font-weight:400}
-.chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 0}
-.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;cursor:pointer}
-.chips button:hover{background:#f1f5f9}
-.chips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
-.chips button small{font-size:11px;color:var(--muted);margin-left:4px}.chips button.on small{color:#cbd5e1}
+#petugas{margin:10px 0 22px}
+.ptg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;align-items:baseline;margin:0;padding:13px 15px;border:1px solid var(--line);border-radius:12px}
+.ptg dt{font-size:12.5px;color:var(--muted)}.ptg dd{margin:0;font-weight:700;font-size:15px}.ptg dd.mem2{font-weight:500}
 /* halaman */
 .page-h{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:4px}
 .page-h .by{font-weight:500;color:var(--muted)}
@@ -135,6 +133,19 @@ th.h-qty span{float:right}
 .c-act{white-space:nowrap;text-align:right}
 .tfoot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;color:var(--muted);font-size:12.5px}
 .scroll{overflow:auto}
+.seg button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 8px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+.seg button b{font-size:11.5px;background:#cbd5e1;color:var(--ink);border-radius:99px;padding:0 8px;line-height:19px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}.seg button.on b{background:var(--brand);color:#fff}
+.ck-cari{display:flex;gap:8px;align-items:center}.ck-cari input{flex:1;min-width:0}
+.ck-gulir{max-height:460px}.ck-gulir .tbl{min-width:640px}
+@media (max-width:720px){
+  .ck-gulir .tbl{min-width:0}.ck-gulir .tbl thead{display:none}
+  .ck-gulir .tbl,.ck-gulir .tbl tbody,.ck-gulir .tbl tr,.ck-gulir .tbl td{display:block}
+  .ck-gulir .tbl tr{padding:9px 14px;border-bottom:1px solid #e8edf3}
+  .ck-gulir .tbl td{padding:0;border:0;min-width:0;font-size:12.5px;overflow-wrap:anywhere}
+  .ck-gulir .tbl td.c-item{font-size:13.5px}
+  .ck-gulir .tbl td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}
+}
 /* form item temuan */
 .tf{display:grid;grid-template-columns:130px minmax(0,1.6fr) minmax(0,1fr) 160px auto;gap:12px;align-items:start}
 .tf .fld{margin:0}
@@ -544,13 +555,13 @@ const perluMasuk = () => wajibMasuk() && !AKUN.sesi;
 const isAdmin = () => !wajibMasuk() || AKUN.akun === 'admin';
 const akunAdmin = () => wajibMasuk() && AKUN.akun === 'admin';   // sudah masuk sebagai admin: menunya Rekap dan Dataset
 function keluar() { Object.assign(AKUN, { akun: '', sesi: '', wajib: true }); simpanAkun(); route(); }
-const akunLineHTML = () => !wajibMasuk() ? '' : '<div class="akun-line"><span>Masuk sebagai <b>Pengisi</b></span><button type="button" class="btn sm" data-keluar>Keluar</button></div>';
+const akunLineHTML = () => !wajibMasuk() ? '' : '<div class="akun-line"><span>Masuk sebagai <b>Stock Opname</b></span><button type="button" class="btn sm" data-keluar>Keluar</button></div>';
 function vMasuk() {
   let akun = AKUN.akun === 'admin' ? 'admin' : 'pengisi';
   view.innerHTML = `<div class="start"><form class="card start-c" id="msk" novalidate>
     <h1>Masuk</h1><p class="muted">Pilih akun, lalu isi kata sandinya.</p>
     <div class="akun-pilih">
-      <button type="button" class="akb" data-akun="pengisi"><b>Pengisi</b><small>Isi hitungan dan item temuan</small></button>
+      <button type="button" class="akb" data-akun="pengisi"><b>Stock Opname</b><small>Isi hitungan dan item temuan</small></button>
       <button type="button" class="akb" data-akun="admin"><b>Admin</b><small>Menu Rekap dan Dataset</small></button></div>
     <label class="fld"><span>Kata sandi</span><input id="sandi" type="password" autocomplete="current-password"></label>
     <div class="hint bad" id="msk-err" style="min-height:18px;margin:6px 0"></div>
@@ -647,49 +658,44 @@ async function loadPetugas() {
 function vMulai() {
   let tim = S.session.tim || null;
   view.innerHTML = `<div class="start"><div class="card start-c">
-    <h1>Mulai hitung</h1><p class="muted">Pilih Tim lalu pilih nama Anda. Nama tercatat pada setiap baris yang Anda isi.</p>
+    <h1>Mulai hitung</h1><p class="muted">Pilih Tim. Nama penginput Tim itu tercatat pada setiap baris yang diisi.</p>
     ${syncLine()}
     <div id="akun-line">${akunLineHTML()}</div>
     <div class="step"><span class="n">1</span><b>Pilih Tim</b></div>
     <div class="tims" id="tims">${Array.from({ length: TIM_MAX }, (_, i) => { const t = i + 1; return `<button type="button" class="timb ${t === tim ? 'on' : ''}" data-tim="${t}"><b>TIM ${t}</b><small>${timLabel(t)}</small><small class="mem"></small></button>`; }).join('')}</div>
     <div class="hint bad" id="tim-warn" style="min-height:18px;margin-bottom:6px"></div>
-    <div class="step"><span class="n">2</span><b id="nm-title">Nama</b></div>
-    <div class="chips" id="chips"></div>
-    <div class="addn"><input id="nama" autocomplete="off" placeholder="Nama belum ada? Ketik di sini" value="${esc(S.session.nama || '')}"><button type="button" class="btn" id="nm-add" hidden></button></div>
+    <div class="step"><span class="n">2</span><b id="nm-title">Petugas</b></div>
+    <div id="petugas"></div>
+    <div class="addn" id="addn" hidden><input id="nama" autocomplete="off" placeholder="Nama belum ada? Ketik di sini" value="${esc(S.session.nama || '')}"><button type="button" class="btn" id="nm-add" hidden></button></div>
     <button class="btn pri big" id="go" disabled>Mulai hitung →</button></div></div>`;
   const go = $('#go'), inp = $('#nama'), add = $('#nm-add');
+  const pic = () => tim ? peran(tim).pic : '';
+  const namaTim = () => pic() || inp.value.trim();   // nama diketik hanya bila Tim belum punya nama di tab PETUGAS
   const same = (a, b) => a.toUpperCase() === b.toUpperCase();
   const upd = () => {
-    const nama = inp.value.trim(), ada = membersOf(tim).some(n => same(n, nama));
+    const nama = namaTim();
     go.disabled = !(tim && nama);
     $('#tim-warn').textContent = tim && !dataRows(tim).length && !syReady() && !proxyPending ? `TIM ${tim} belum punya dataset — upload dulu di menu Dataset.` : '';
-    $$('#chips button').forEach(b => b.classList.toggle('on', same(b.dataset.n, nama)));
-    add.hidden = !(tim && nama && !ada && syReady() && !proxyPending && !scriptOld);
+    add.hidden = !(tim && !pic() && nama && syReady() && !proxyPending && !scriptOld);
     if (!add.disabled) add.textContent = `+ Tambah ke TIM ${tim}`;
   };
   paintNames = () => {
-    if (!$('#chips')) return;
-    const list = membersOf(tim);
-    $('#nm-title').textContent = tim ? `Nama anggota TIM ${tim}` : 'Nama';
-    const p = peran(tim), urutan = [...new Set([p.pic, p.hitung, ...list].filter(Boolean))];
-    const tag = n => n === p.pic ? 'PIC · penginput' : n === p.hitung ? 'penghitung' : '';
-    if (p.pic && !inp.value.trim()) inp.value = p.pic;
-    $('#chips').innerHTML = !tim ? '<span class="hint">Pilih Tim dulu, nama anggotanya muncul di sini.</span>'
-      : list.length ? urutan.map(n => `<button type="button" data-n="${esc(n)}">${esc(n)}${tag(n) ? ` <small>${tag(n)}</small>` : ''}</button>`).join('')
+    if (!$('#petugas')) return;
+    const p = tim ? peran(tim) : { pic: '' };
+    $('#nm-title').textContent = tim ? `Petugas TIM ${tim}` : 'Petugas';
+    $('#petugas').innerHTML = !tim ? '<span class="hint">Pilih Tim dulu, nama penginputnya muncul di sini.</span>'
+      : p.pic ? `<dl class="ptg"><dt>Penginput (PIC)</dt><dd>${esc(p.pic)}</dd>${p.hitung ? `<dt>Penghitung</dt><dd class="mem2">${esc(p.hitung)}</dd>` : ''}</dl>`
         : '<span class="hint">Belum ada nama untuk Tim ini. Ketik nama di bawah.</span>';
+    $('#addn').hidden = !(tim && !p.pic);
     for (const b of $$('.timb')) { const r = peran(+b.dataset.tim); $('.mem', b).innerHTML = r.pic ? `<span>PIC: ${esc(r.pic)}</span>${r.hitung ? `<span class="mem2">Hitung: ${esc(r.hitung)}</span>` : ''}` : ''; }
     upd();
   };
   $('#tims').addEventListener('click', e => {
     const b = e.target.closest('[data-tim]'); if (!b) return;
-    const lama = membersOf(tim), nama = inp.value.trim();
-    const pindah = tim !== +b.dataset.tim;
+    if (tim !== +b.dataset.tim) inp.value = '';   // nama ketikan milik Tim sebelumnya
     tim = +b.dataset.tim; $$('.timb').forEach(x => x.classList.toggle('on', x === b));
-    if (pindah && peran(tim).pic) inp.value = peran(tim).pic;                                                   // penginput Tim ini langsung terpilih
-    else if (nama && lama.some(n => same(n, nama)) && !membersOf(tim).some(n => same(n, nama))) inp.value = '';   // nama dari Tim sebelumnya
     paintNames();
   });
-  $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; inp.value = b.dataset.n; upd(); });
   inp.addEventListener('input', upd); inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !go.disabled) go.click(); });
   add.addEventListener('click', async () => {
     const nama = inp.value.trim(), t = tim;
@@ -698,7 +704,7 @@ function vMulai() {
     catch (e) { add.disabled = false; upd(); toast(/Aksi tidak dikenal/.test(e.message) ? OLD_SCRIPT : e.message, 'err'); }
   });
   go.addEventListener('click', async () => {
-    const ketik = inp.value.trim();
+    const ketik = namaTim();
     S.session = { tim, nama: membersOf(tim).find(n => same(n, ketik)) || ketik }; if (!S.names.includes(S.session.nama)) S.names.push(S.session.nama);
     UI.q = ''; UI.f = 'all'; UI.cat = UI.bin = UI.item = ''; UI.limit = 300; UI.lastBin = ''; touch();
     if (syReady() && (PROXY || S.demo || !dataRows(tim).length)) { go.disabled = true; go.textContent = `Mengambil dataset TIM ${tim}…`; await runSync('pull'); }
@@ -1346,6 +1352,101 @@ async function hapusDataset(tims) {
   });
 }
 
+/* ---------- cocokkan nama item dataset dengan Item Library ---------- */
+/* saran nama di library: ukuran, lengan, gramasi, dan grade harus sama; urutan kata bebas; salah ketik maksimal 2 huruf */
+const SAMA_ARTI = { KIDS: 'KID', PENDEK: 'PDK', PANJANG: 'PJG', PGJ: 'PJG', KENARI: 'KNR', XXL: '2XL', XXXL: '3XL', TSHIRT: '' };
+const PENANDA = /^(XS|S|M|L|XL|[2-9]XL|\d{1,3}|PJG|PDK|24S|30S|KID|DEFECT|REJECT|MLS|MAMU|A|B|C|A1|B1|A1-1)$/;
+function uraiNama(n) {
+  const tanda = [], kata = [];
+  for (let k of n.replace(/[_/.,()+]+/g, ' ').replace(/([A-Z]{3,})(PJG|PDK)\b/g, '$1 $2').split(' ').filter((k, i, a) => k !== a[i - 1])) { k = SAMA_ARTI[k] ?? k; if (k) (PENANDA.test(k) ? tanda : kata).push(k); }
+  return { sig: tanda.sort().join(' '), isi: kata.sort().join(' ').replace(/-/g, ' ') };
+}
+function jarak(a, b, maks) {
+  if (Math.abs(a.length - b.length) > maks) return maks + 1;
+  let lalu = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const kini = [i];
+    for (let j = 1; j <= b.length; j++) kini[j] = Math.min(lalu[j] + 1, kini[j - 1] + 1, lalu[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    lalu = kini;
+  }
+  return lalu[b.length];
+}
+function pencariMirip(namaLibrary) {
+  const perSig = new Map();
+  for (const n of namaLibrary) { const u = uraiNama(n); let a = perSig.get(u.sig); if (!a) perSig.set(u.sig, a = []); a.push([u.isi, n]); }
+  return nama => {
+    const u = uraiNama(nama), maks = u.isi.length >= 5 ? 2 : 0;
+    let terbaik = '', d = maks + 1;
+    for (const [isi, n] of perSig.get(u.sig) || []) { const x = jarak(u.isi, isi, maks); if (x < d) { d = x; terbaik = n; if (!x) break; } }
+    return terbaik;
+  };
+}
+let CK = { state: '', err: '', at: 0, jenis: 'tak', q: '', n: 0, tak: [], beda: [], skip: [] };
+function bandingkan() {
+  const data = new Map();
+  for (const r of S.rows) {
+    if (isTmn(r)) continue;
+    let e = data.get(r.item);
+    if (!e) data.set(r.item, e = { item: r.item, cats: new Set(), tim: new Set(), bin: new Set(), baris: 0 });
+    e.cats.add(r.cat); e.tim.add(r.tim); e.bin.add(r.bin); e.baris++;
+  }
+  const cari = pencariMirip([...LIB.map.keys()]), tak = [], beda = [], urut = (a, b) => a.localeCompare(b, 'id', { numeric: true });
+  for (const e of [...data.values()].sort((a, b) => urut(a.item, b.item))) {
+    const x = { item: e.item, cat: [...e.cats].map(c => c || '(kosong)').join(', '), tim: [...e.tim].sort((a, b) => a - b), bin: [...e.bin].sort(urut), baris: e.baris };
+    if (!LIB.map.has(e.item)) tak.push(Object.assign(x, { saran: cari(e.item) }));
+    else { const lib = LIB.map.get(e.item); if ([...e.cats].some(c => c !== lib)) beda.push(Object.assign(x, { lib: lib || '(kosong)' })); }
+  }
+  Object.assign(CK, { n: data.size, tak, beda });
+}
+async function periksaItem() {
+  if (CK.state === 'muat') return;
+  CK.state = 'muat'; CK.err = ''; paintCocok();
+  try {
+    if (!LIB) await loadItems();
+    if (!LIB) throw new Error('Item Library belum bisa dibuka' + (libErr ? ': ' + libErr : '.'));
+    CK.skip = [];
+    if (rkSambung()) {                              // selalu dari Google Sheet, semua Tim
+      const mulai = Date.now();
+      await runSync('pullall', { silent: true, keep: true, quiet: true });
+      if (!rkInfo || rkInfo.at < mulai) throw new Error('Gagal mengambil dari Google Sheet' + (syErr ? ': ' + syErr : '.'));
+      CK.skip = rkInfo.skip;
+    }
+    bandingkan(); CK.state = 'ok'; CK.at = Date.now();
+  } catch (e) { CK.state = 'gagal'; CK.err = e.message; }
+  paintCocok();
+}
+const ckRingkas = a => a.length > 4 ? `${a.slice(0, 4).join(', ')} +${a.length - 4}` : a.join(', ');
+function ckTabel() {
+  const el = $('#ck-tabel'); if (!el) return;
+  const tak = CK.jenis === 'tak', kata = normT(CK.q).split(' ').filter(Boolean);
+  const list = (tak ? CK.tak : CK.beda).filter(x => { const h = `${x.item} ${x.cat} ${x.saran || ''} ${x.lib || ''} ${x.bin.join(' ')}`; return kata.every(k => h.includes(k)); });
+  el.innerHTML = list.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>ITEM DI DATASET</th>${tak ? '<th>CATEGORY</th><th>MIRIP DI LIBRARY</th>' : '<th>CATEGORY DATASET</th><th>CATEGORY LIBRARY</th>'}<th>TIM</th><th>BIN</th></tr></thead><tbody>${list.map(x => `<tr><td class="c-item">${esc(x.item)}</td><td data-l="${tak ? 'Category' : 'Di dataset'}">${esc(x.cat)}</td><td data-l="${tak ? 'Mirip' : 'Di library'}">${tak ? (x.saran ? esc(x.saran) : '<span class="faint">tidak ada yang mirip</span>') : `<b>${esc(x.lib)}</b>`}</td><td data-l="Tim">${x.tim.join(', ')}</td><td class="mono" data-l="BIN">${esc(ckRingkas(x.bin))}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="card-b hint">${kata.length ? 'Tidak ada yang cocok dengan pencarian.' : tak ? 'Semua nama item ada di Item Library.' : 'Semua kategori sama dengan Item Library.'}</div>`;
+}
+function paintCocok() {
+  const el = $('#ck-body'); if (!el) return;
+  const btn = $('#ck-run'); if (btn) { btn.disabled = CK.state === 'muat'; btn.textContent = CK.state === 'ok' ? 'Periksa ulang' : 'Periksa sekarang'; }
+  if (CK.state !== 'ok') {
+    el.innerHTML = `<div class="card-b hint ${CK.state === 'gagal' ? 'bad' : ''}">${CK.state === 'muat' ? 'Mengambil dataset semua Tim dan membandingkan…' : CK.state === 'gagal' ? esc(CK.err) : 'Lihat nama item di dataset SO yang tidak ada di Item Library, atau yang kategorinya berbeda.'}</div>`;
+    return;
+  }
+  const tab = (k, label, n) => `<button type="button" data-ck="${k}" class="${CK.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
+  el.innerHTML = `<div class="card-b" style="padding-bottom:6px"><div class="muted">${fmt(CK.n)} nama item dicek, per ${new Date(CK.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.${CK.skip.length ? ` <b>TIM ${CK.skip.join(', ')} tidak terbaca.</b>` : ''}</div>
+    <div class="seg">${tab('tak', 'Tidak ada di library', CK.tak.length)}${tab('beda', 'Kategori beda', CK.beda.length)}</div>
+    <div class="ck-cari"><input id="ck-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(CK.q)}" autocomplete="off"><button type="button" class="btn sm" data-ck="csv">Unduh CSV</button></div></div><div id="ck-tabel"></div>`;
+  ckTabel();
+}
+function ckCSV() {
+  const head = ['JENIS', 'ITEM', 'CATEGORY DATASET', 'CATEGORY LIBRARY', 'MIRIP DI LIBRARY', 'TIM', 'BIN', 'JUMLAH BARIS'];
+  const baris = (jenis, x) => [jenis, x.item, x.cat, x.lib || '', x.saran || '', x.tim.join(' '), x.bin.join(' '), x.baris];
+  const rows = [...CK.tak.map(x => baris('TIDAK ADA DI LIBRARY', x)), ...CK.beda.map(x => baris('KATEGORI BEDA', x))];
+  if (!rows.length) return toast('Tidak ada yang perlu diunduh', 'info');
+  download(`GRAND-SO-2026-ITEM-TIDAK-COCOK-${stamp()}.csv`, toCSV([head, ...rows]), 'text/csv'); toast(`${fmt(rows.length)} item diexport`);
+}
+on('click', '#ck-run', () => periksaItem());
+on('click', '[data-ck]', b => { if (b.dataset.ck === 'csv') return ckCSV(); CK.jenis = b.dataset.ck; paintCocok(); });
+on('input', '#ck-q', t => { CK.q = t.value; ckTabel(); });
+
 function petugasCard() {
   if (!syReady()) return `<label class="fld"><span>Satu nama per baris <small>— muncul sebagai pilihan di “Pilih Nama”</small></span><textarea id="set-pt" rows="6">${esc(S.petugas.join('\n'))}</textarea></label><button class="btn pri" id="set-save">Simpan daftar petugas</button>`;
   const per = Array.from({ length: TIM_MAX }, (_, i) => [i + 1, teamText(i + 1)]).filter(x => x[1]);
@@ -1357,13 +1458,14 @@ function vDataset() {
   const on = syReady();
   view.innerHTML = `<div class="page-h"><div><h1>Dataset</h1><div class="muted">Menu admin: upload daftar BIN, ITEM, CATEGORY, dan QTY SISTEM${on ? ' langsung ke Google Sheets' : ''}. QTY SISTEM <b>tidak</b> ditampilkan di layar hitung.</div></div></div>
   <div class="stack">
-  ${PROXY ? `<div class="card"><div class="card-b">${wajibMasuk() ? '<b>Login aktif.</b> Kata sandi Admin dan Pengisi diubah di Vercel (<span class="mono">SANDI_ADMIN</span>, <span class="mono">SANDI_PENGISI</span>), lalu Redeploy.' : '<b>Login belum aktif</b>: siapa pun yang tahu alamat aplikasi bisa masuk. Aktifkan dengan mengisi <span class="mono">SANDI_ADMIN</span> dan <span class="mono">SANDI_PENGISI</span> di Vercel → Settings → Environment Variables, lalu Redeploy.'}</div></div>` : ''}
+  ${PROXY ? `<div class="card"><div class="card-b">${wajibMasuk() ? '<b>Login aktif.</b> Kata sandi akun Admin dan Stock Opname diubah di Vercel (<span class="mono">SANDI_ADMIN</span>, <span class="mono">SANDI_PENGISI</span>), lalu Redeploy.' : '<b>Login belum aktif</b>: siapa pun yang tahu alamat aplikasi bisa masuk. Aktifkan dengan mengisi <span class="mono">SANDI_ADMIN</span> dan <span class="mono">SANDI_PENGISI</span> di Vercel → Settings → Environment Variables, lalu Redeploy.'}</div></div>` : ''}
   <div class="card" id="imp-card"><div class="card-h"><h3>Upload dataset</h3><span class="sub">Excel (.xlsx) atau CSV</span></div><div class="card-b">
     ${on && scriptOld ? `<div class="hint bad" style="margin-bottom:10px">${OLD_SCRIPT}</div>` : ''}
     <label class="drop" id="drop" ${dsBusy ? 'hidden' : ''}><input type="file" id="imp-f" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden><b>Pilih file Excel atau CSV</b><span>atau seret file ke sini</span></label>
     <details class="paste" ${dsBusy ? 'hidden' : ''}><summary>Atau tempel data dari Excel / Google Sheets</summary><textarea id="imp-x" rows="6" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></details>
     <div id="up-body" class="prev"></div></div></div>
   <div class="card"><div class="card-h"><h3>${on ? 'Dataset di Google Sheet' : 'Dataset per Tim'}</h3>${on ? '<div class="r"><button type="button" class="btn sm" data-ds="reload">Muat ulang</button><button type="button" class="btn sm dng" data-ds="wipe" id="ds-wipe" disabled>Hapus semua dataset</button></div>' : ''}</div><div id="ds-table"></div></div>
+  <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
   <div class="grid2" style="margin-top:0">
     <div class="card"><div class="card-h"><h3>Nama petugas per Tim</h3></div><div class="card-b" id="ds-pt">${petugasCard()}</div></div>
     <div class="card"><div class="card-h"><h3>Data &amp; backup</h3></div><div class="card-b">
@@ -1372,7 +1474,7 @@ function vDataset() {
       <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
       <div class="acts"><button class="btn dng" data-bk="wipe">Hapus data di perangkat ini</button></div></div></div>
   </div></div>`;
-  paintUpload(); paintDsTable();
+  paintUpload(); paintDsTable(); paintCocok();
   if (on && !dsBusy && (!DSINFO || Date.now() - dsAt > 30000)) loadDsInfo();
 }
 let prevT = 0; on('input', '#imp-x', t => {
