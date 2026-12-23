@@ -168,7 +168,8 @@ th.h-qty span{float:right}
 /* modal & toast */
 .mask{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:flex-start;justify-content:center;padding:7vh 14px 20px;z-index:100;overflow:auto}
 .modal{background:#fff;border-radius:16px;width:100%;max-width:520px;box-shadow:0 24px 70px rgba(0,0,0,.35)}
-.modal.sm{max-width:420px}
+.modal.sm{max-width:420px}.modal.lg{max-width:820px}
+.pb-gulir{max-height:46vh}.pb-gulir .tbl{min-width:560px;font-size:13px}
 .m-h{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
 .m-h h3{margin:0;font-size:16px;flex:1}
 .m-h .x{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}
@@ -508,8 +509,9 @@ async function copyText(t) {
     let ok = false; try { ok = document.execCommand('copy'); } catch (_) { } ta.remove(); return ok;
   }
 }
-function download(name, text, mime, bom = true) {
-  const b = new Blob([(bom ? '\ufeff' : '') + text], { type: mime + ';charset=utf-8' }), a = document.createElement('a');
+function download(name, text, mime, bom = true) { saveBlob(name, new Blob([(bom ? '\ufeff' : '') + text], { type: mime + ';charset=utf-8' })); }
+function saveBlob(name, b) {
+  const a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 const csvCell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1219,6 +1221,8 @@ function pickTarget() {
   UPL.tim = headOf(s.rows).some(h => ALIAS.tim.includes(h)) ? 'all' : UI.impTarget || '';
 }
 function setUpload(name, sheets) {
+  const fix = sheets.find(s => headPerbaikan(s.rows) >= 0);   // file perbaikan nama: jangan sampai menimpa dataset Tim
+  if (fix) { UPL = null; paintUpload(); return jalankanPerbaikan(name, fix.rows); }
   UPL = { name, sheets, sheet: '', tim: '' };
   UPL.sheet = timSheets().length ? '*' : (sheets.find(s => headOf(s.rows).includes('BIN')) || sheets[0]).name;
   pickTarget(); paintUpload();
@@ -1381,7 +1385,7 @@ function pencariMirip(namaLibrary) {
     return terbaik;
   };
 }
-let CK = { state: '', err: '', at: 0, jenis: 'tak', q: '', n: 0, tak: [], beda: [], skip: [] };
+let CK = { state: '', err: '', sibuk: '', at: 0, jenis: 'tak', q: '', n: 0, tak: [], beda: [], skip: [] };
 function bandingkan() {
   const data = new Map();
   for (const r of S.rows) {
@@ -1425,27 +1429,221 @@ function ckTabel() {
 }
 function paintCocok() {
   const el = $('#ck-body'); if (!el) return;
-  const btn = $('#ck-run'); if (btn) { btn.disabled = CK.state === 'muat'; btn.textContent = CK.state === 'ok' ? 'Periksa ulang' : 'Periksa sekarang'; }
+  const btn = $('#ck-run'); if (btn) { btn.disabled = CK.state === 'muat' || !!CK.sibuk; btn.textContent = CK.state === 'ok' ? 'Periksa ulang' : 'Periksa sekarang'; }
+  const inp = $('#ck-f'); if (inp) inp.disabled = !!CK.sibuk;
+  if (CK.sibuk) { el.innerHTML = `<div class="card-b hint">${esc(CK.sibuk)}</div>`; return; }
   if (CK.state !== 'ok') {
-    el.innerHTML = `<div class="card-b hint ${CK.state === 'gagal' ? 'bad' : ''}">${CK.state === 'muat' ? 'Mengambil dataset semua Tim dan membandingkan…' : CK.state === 'gagal' ? esc(CK.err) : 'Lihat nama item di dataset SO yang tidak ada di Item Library, atau yang kategorinya berbeda.'}</div>`;
+    el.innerHTML = `<div class="card-b hint ${CK.state === 'gagal' ? 'bad' : ''}">${CK.state === 'muat' ? 'Mengambil dataset semua Tim dan membandingkan…' : CK.state === 'gagal' ? esc(CK.err) : 'Lihat nama item di dataset SO yang tidak ada di Item Library, atau yang kategorinya berbeda. File perbaikan yang sudah diisi dikirim lewat Upload perbaikan.'}</div>`;
     return;
   }
   const tab = (k, label, n) => `<button type="button" data-ck="${k}" class="${CK.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
   el.innerHTML = `<div class="card-b" style="padding-bottom:6px"><div class="muted">${fmt(CK.n)} nama item dicek, per ${new Date(CK.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.${CK.skip.length ? ` <b>TIM ${CK.skip.join(', ')} tidak terbaca.</b>` : ''}</div>
     <div class="seg">${tab('tak', 'Tidak ada di library', CK.tak.length)}${tab('beda', 'Kategori beda', CK.beda.length)}</div>
-    <div class="ck-cari"><input id="ck-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(CK.q)}" autocomplete="off"><button type="button" class="btn sm" data-ck="csv">Unduh CSV</button></div></div><div id="ck-tabel"></div>`;
+    <div class="ck-cari"><input id="ck-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(CK.q)}" autocomplete="off"><button type="button" class="btn sm" data-ck="xlsx">Unduh Excel</button></div><div class="hint" style="margin-top:8px">Unduh Excel, isi kolom kuning <b>GANTI NAMA ITEM</b> / <b>GANTI NAMA KATEGORI</b> (kolom ITEM jangan diubah), simpan, lalu <b>Upload perbaikan</b>.</div></div><div id="ck-tabel"></div>`;
   ckTabel();
 }
-function ckCSV() {
-  const head = ['JENIS', 'ITEM', 'CATEGORY DATASET', 'CATEGORY LIBRARY', 'MIRIP DI LIBRARY', 'TIM', 'BIN', 'JUMLAH BARIS'];
-  const baris = (jenis, x) => [jenis, x.item, x.cat, x.lib || '', x.saran || '', x.tim.join(' '), x.bin.join(' '), x.baris];
+/* ---------- tulis .xlsx (zip tanpa kompresi), tanpa pustaka luar ---------- */
+const CRC_T = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = u8 => { let c = -1; for (const x of u8) c = CRC_T[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+const le = (lebar, nilai) => new Uint8Array(lebar.flatMap((w, i) => Array.from({ length: w }, (_, k) => (nilai[i] >>> (8 * k)) & 255)));
+function zipStore(files) {
+  const enc = new TextEncoder(), isi = [], pusat = []; let off = 0;
+  for (const [nama, teks] of files) {
+    const n = enc.encode(nama), d = enc.encode(teks), c = crc32(d);
+    const lokal = le([4, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2], [0x04034b50, 20, 0x800, 0, 0, 0x21, c, d.length, d.length, n.length, 0]);
+    pusat.push(le([4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 2, 2, 2, 4, 4], [0x02014b50, 20, 20, 0x800, 0, 0, 0x21, c, d.length, d.length, n.length, 0, 0, 0, 0, 0, off]), n);
+    isi.push(lokal, n, d); off += lokal.length + n.length + d.length;
+  }
+  const besar = pusat.reduce((t, x) => t + x.length, 0);
+  return new Blob([...isi, ...pusat, le([4, 2, 2, 2, 2, 4, 4, 2], [0x06054b50, 0, 0, files.length, files.length, besar, off, 0])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xmlT = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/* sheets: [{ name, rows (baris pertama = judul), widths, input: [kolom kuning], lists: [[huruf, sumber]] }] */
+function buatXlsx(sheets) {
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PKG = 'http://schemas.openxmlformats.org/package/2006';
+  const huruf = i => String.fromCharCode(65 + i), kepala = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const lembar = sh => {
+    const sel = (v, r, c) => {
+      const kuning = sh.input.includes(c), gaya = r ? (kuning ? 2 : 0) : (kuning ? 3 : 1), at = 'r="' + huruf(c) + (r + 1) + '"' + (gaya ? ' s="' + gaya + '"' : '');
+      if (v === '' || v == null) return gaya ? '<c ' + at + '/>' : '';
+      return typeof v === 'number' ? '<c ' + at + '><v>' + v + '</v></c>' : '<c ' + at + ' t="inlineStr"><is><t xml:space="preserve">' + xmlT(v) + '</t></is></c>';
+    };
+    return kepala + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+      + '<cols>' + sh.widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>'
+      + '<sheetData>' + sh.rows.map((row, r) => '<row r="' + (r + 1) + '">' + row.map((v, c) => sel(v, r, c)).join('') + '</row>').join('') + '</sheetData>'
+      + '<autoFilter ref="A1:' + huruf(sh.rows[0].length - 1) + sh.rows.length + '"/>'
+      + (sh.lists.length ? '<dataValidations count="' + sh.lists.length + '">' + sh.lists.map(([k, sumber]) => '<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="' + k + '2:' + k + sh.rows.length + '"><formula1>' + sumber + '</formula1></dataValidation>').join('') + '</dataValidations>' : '')
+      + '</worksheet>';
+  };
+  const isiWarna = rgb => '<fill><patternFill patternType="solid"><fgColor rgb="' + rgb + '"/></patternFill></fill>';
+  const gaya = kepala + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + isiWarna('FFE2E8F0') + isiWarna('FFFFF6C2') + isiWarna('FFFFD84D') + '</fills>'
+    + '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf xfId="0"/><xf fontId="1" fillId="2" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="49" fillId="3" xfId="0" applyNumberFormat="1" applyFill="1"/><xf fontId="1" fillId="4" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const jenis = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  return zipStore([
+    ['[Content_Types].xml', kepala + '<Types xmlns="' + PKG + '/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + jenis + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + jenis + 'styles+xml"/>' + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + jenis + 'worksheet+xml"/>').join('') + '</Types>'],
+    ['_rels/.rels', kepala + '<Relationships xmlns="' + PKG + '/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', kepala + '<workbook xmlns="' + NS + '" xmlns:r="' + REL + '"><sheets>' + sheets.map((sh, i) => '<sheet name="' + xmlT(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', kepala + '<Relationships xmlns="' + PKG + '/relationships">' + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + REL + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + REL + '/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', gaya],
+    ...sheets.map((sh, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', lembar(sh)])
+  ]);
+}
+function ckExcel() {
+  const head = ['JENIS', 'ITEM', 'CATEGORY DATASET', 'CATEGORY LIBRARY', 'MIRIP DI LIBRARY', 'GANTI NAMA ITEM', 'GANTI NAMA KATEGORI', 'TIM', 'BIN', 'JUMLAH BARIS'];
+  const baris = (jenis, x) => [jenis, x.item, x.cat, x.lib || '', x.saran || '', '', '', x.tim.length === 1 ? x.tim[0] : x.tim.join(' '), x.bin.join(' '), x.baris];
   const rows = [...CK.tak.map(x => baris('TIDAK ADA DI LIBRARY', x)), ...CK.beda.map(x => baris('KATEGORI BEDA', x))];
   if (!rows.length) return toast('Tidak ada yang perlu diunduh', 'info');
-  download(`GRAND-SO-2026-ITEM-TIDAK-COCOK-${stamp()}.csv`, toCSV([head, ...rows]), 'text/csv'); toast(`${fmt(rows.length)} item diexport`);
+  const lib = [...LIB.map].sort((a, b) => a[0].localeCompare(b[0])), cats = [...new Set(lib.map(x => x[1]).filter(Boolean))].sort();
+  saveBlob('GRAND-SO-2026-ITEM-TIDAK-COCOK-' + stamp() + '.xlsx', buatXlsx([
+    { name: 'PERBAIKAN', rows: [head, ...rows], widths: [24, 42, 20, 20, 40, 42, 24, 8, 24, 14], input: [5, 6], lists: [['F', "'ITEM LIBRARY'!$A$2:$A$" + (lib.length + 1)], ['G', "'ITEM LIBRARY'!$D$2:$D$" + (cats.length + 1)]] },
+    { name: 'ITEM LIBRARY', rows: [['NAMA ITEM', 'CATEGORY', '', 'DAFTAR CATEGORY'], ...lib.map((x, i) => [x[0], x[1], '', cats[i] || ''])], widths: [48, 22, 4, 26], input: [], lists: [] }
+  ]));
+  toast(fmt(rows.length) + ' item diexport');
+}
+
+/* ---------- upload file perbaikan: ganti nama item / kategori di dataset ---------- */
+const HEAD_NAMA_BARU = ['GANTI NAMA ITEM', 'GANTI ITEM', 'NAMA ITEM BARU'];
+const HEAD_CAT_BARU = ['GANTI NAMA KATEGORI', 'GANTI KATEGORI', 'GANTI NAMA CATEGORY', 'GANTI CATEGORY'];
+function headPerbaikan(rows) {          // baris judul file perbaikan, -1 bila bukan
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const h = rows[i].map(normT);
+    if (h.includes('ITEM') && (HEAD_NAMA_BARU.some(a => h.includes(a)) || HEAD_CAT_BARU.some(a => h.includes(a)) || (h.includes('JENIS') && h.includes('CATEGORY DATASET')))) return i;
+  }
+  return -1;
+}
+function bacaPerbaikan(rows) {
+  const at = headPerbaikan(rows);
+  if (at < 0) return { error: 'Judul kolom ITEM dan GANTI NAMA ITEM / GANTI NAMA KATEGORI tidak ditemukan. Pakai file dari tombol Unduh Excel.' };
+  const h = rows[at].map(normT), kol = al => h.indexOf(al.find(x => h.includes(x)));
+  const iItem = h.indexOf('ITEM'), iNama = kol(HEAD_NAMA_BARU), iCat = kol(HEAD_CAT_BARU);
+  if (iNama < 0 && iCat < 0) return { error: 'Kolom GANTI NAMA ITEM / GANTI NAMA KATEGORI belum ada. Unduh ulang dengan tombol Unduh Excel.' };
+  const ganti = new Map(), beda = new Set(), semua = new Set();
+  for (const r of rows.slice(at + 1)) {
+    const lama = normT(r[iItem]); if (!lama) continue;
+    semua.add(lama);
+    let nama = iNama < 0 ? '' : normT(r[iNama]), cat = iCat < 0 ? '' : normT(r[iCat]);
+    if (nama === lama) nama = '';
+    if (cat === '(KOSONG)') cat = '';
+    if (!nama && !cat) continue;
+    const sudah = ganti.get(lama);
+    if (sudah && (sudah.nama !== nama || sudah.cat !== cat)) beda.add(lama);
+    ganti.set(lama, { nama, cat });
+  }
+  for (const n of beda) ganti.delete(n);
+  return { ganti, semua: [...semua], beda: [...beda] };
+}
+/* datasets: Map(tim → baris dari aksi "dataset"). Hasil: isi baru untuk Tim yang berubah saja. */
+function rencanaPerbaikan(baca, datasets, lib) {
+  const rows = [], ubah = [], dilewati = [], ada = new Set();
+  let nNama = 0, nCat = 0, nGabung = 0;
+  for (const list of datasets.values()) for (const x of list) if (!x.temuan) ada.add(normT(x.item));
+  for (const [tim, list] of [...datasets].sort((a, b) => a[0] - b[0])) {
+    if (!list.some(x => !x.temuan && baca.ganti.has(normT(x.item)))) continue;
+    const data = list.map(x => ({ r: x.r, bin: normT(x.bin), item: normT(x.item), cat: normT(x.cat), sis: x.sis || 0 }));
+    const sebab = list.some(x => x.temuan || x.fisik != null) ? 'sudah ada hitungan atau item temuan' : data.some(d => !d.bin || !d.item) ? 'ada baris tanpa BIN atau ITEM' : '';
+    if (sebab) { dilewati.push({ tim, sebab }); continue; }
+    const grup = new Map();
+    for (const d of data) {
+      const g = baca.ganti.get(d.item), item = g && g.nama || d.item;
+      // kategori: isian file; kalau kosong dan nama diganti, ikut Item Library; selain itu tetap
+      const cat = g ? g.cat || (g.nama && lib.get(item)) || d.cat : d.cat;
+      const x = { r: d.r, bin: d.bin, item, cat, sis: d.sis, asal: d, paksa: !!(g && g.cat) };
+      let a = grup.get(x.bin + '|' + x.item); if (!a) grup.set(x.bin + '|' + x.item, a = []); a.push(x);
+    }
+    const hasil = []; let berubah = 0;
+    for (const a of grup.values()) {
+      const gabung = a.length > 1 && a.some(x => x.item !== x.asal.item);       // dobel lama yang tidak diganti dibiarkan
+      for (const x of gabung ? [a] : a.map(x => [x])) {
+        const utama = x.find(y => y.item === y.asal.item) || x[0], cat = (x.find(y => y.paksa) || utama).cat, sis = x.reduce((t, y) => t + y.sis, 0);
+        hasil.push({ tim, bin: utama.bin, item: utama.item, cat, sis, r: utama.r });
+        const gantiNama = x.filter(y => y.item !== y.asal.item).length, gantiCat = x.filter(y => cat !== y.asal.cat).length;
+        if (!gantiNama && !gantiCat) continue;
+        berubah++; nNama += gantiNama; nCat += gantiCat; nGabung += x.length - 1;
+        ubah.push({ tim, bin: utama.bin, lama: x.map(y => y.asal.item), baru: utama.item, catLama: [...new Set(x.map(y => y.asal.cat))], cat, sisLama: x.map(y => y.sis), sis });
+      }
+    }
+    if (berubah) rows.push(...hasil.sort((a, b) => a.r - b.r));
+  }
+  const baruAsing = [...new Set([...baca.ganti.values()].map(g => g.nama).filter(n => n && !lib.has(n)))];
+  return { rows, ubah, dilewati, nNama, nCat, nGabung, baruAsing, takAda: baca.semua.filter(n => !ada.has(n)), beda: baca.beda };
+}
+async function ambilSemuaTim() {
+  const tims = Array.from({ length: TIM_MAX }, (_, i) => i + 1), muatan = ambilBersama(tims), out = new Map();
+  for (const t of tims) {
+    const x = await muatan.get(t);
+    if (x.err) { if (/tidak ditemukan|tidak ada di baris/.test(x.err.message)) continue; throw x.err; }
+    out.set(t, x.res.rows);
+  }
+  return out;
+}
+const infoBox = (title, msg) => openModal({ title, size: 'sm', body: '<p style="margin:0">' + msg + '</p>', foot: '<button class="btn pri" data-close>Tutup</button>' });
+function sibukCocok(teks) { CK.sibuk = teks; paintCocok(); }
+async function hitungPerbaikan(baca) {
+  if (!LIB) await loadItems();
+  if (!LIB) throw new Error('Item Library belum bisa dibuka' + (libErr ? ': ' + libErr : '.'));
+  return rencanaPerbaikan(baca, await ambilSemuaTim(), LIB.map);
+}
+async function jalankanPerbaikan(namaFile, rows) {
+  if (CK.sibuk) return;
+  if (!rkSambung()) return infoBox('Belum tersambung', 'Perbaikan nama hanya bisa diterapkan saat tersambung ke Google Sheets.');
+  const baca = bacaPerbaikan(rows || []);
+  if (baca.error) return infoBox('File belum bisa dipakai', esc(baca.error));
+  if (!baca.ganti.size) return infoBox('Tidak ada yang diubah', 'Kolom <b>GANTI NAMA ITEM</b> dan <b>GANTI NAMA KATEGORI</b> masih kosong' + (baca.beda.length ? ', atau satu nama diisi berbeda-beda' : ' semua') + '. Kolom lain tidak dibaca sebagai perubahan.');
+  let r;
+  sibukCocok('Membaca dataset dari Google Sheet…');
+  try { r = await hitungPerbaikan(baca); } catch (e) { return infoBox('Belum bisa diperiksa', esc(e.message)); } finally { sibukCocok(''); }
+  pratinjauPerbaikan(namaFile, baca, r);
+}
+function pratinjauPerbaikan(namaFile, baca, r) {
+  const contoh = a => a.slice(0, 3).map(esc).join('; ') + (a.length > 3 ? '; …' : '');
+  const chip = (cls, teks) => '<span class="chip ' + cls + '">' + teks + '</span>';
+  const catat = [
+    r.dilewati.length ? '<b>Tidak diubah:</b> ' + r.dilewati.map(x => 'TIM ' + x.tim + ' (' + x.sebab + ')').join(', ') + '.' : '',
+    r.takAda.length ? '<b>' + fmt(r.takAda.length) + ' nama di kolom ITEM tidak ada di dataset</b> (kolom ITEM jangan diubah, atau sudah pernah diganti): ' + contoh(r.takAda) + '.' : '',
+    r.beda.length ? '<b>Dilewati karena diisi berbeda-beda:</b> ' + contoh(r.beda) + '.' : '',
+    r.baruAsing.length ? '<b>' + fmt(r.baruAsing.length) + ' nama baru belum ada di Item Library</b> (cek ejaannya): ' + contoh(r.baruAsing) + '.' : ''
+  ].filter(Boolean).map(t => '<div class="hint bad" style="margin-bottom:8px">' + t + '</div>').join('');
+  const MAKS = 300;
+  const tabel = r.ubah.length ? '<div class="scroll pb-gulir"><table class="tbl"><thead><tr><th>TIM · BIN</th><th>ITEM</th><th>CATEGORY</th><th class="num">QTY SISTEM</th></tr></thead><tbody>' + r.ubah.slice(0, MAKS).map(x => {
+    const lama = [...new Set(x.lama.filter(n => n !== x.baru))], cl = x.catLama.filter(c => c !== x.cat);
+    return '<tr><td class="mono">' + x.tim + ' · ' + esc(x.bin) + '</td><td>' + lama.map(n => '<s class="faint">' + esc(n) + '</s><br>').join('') + '<b>' + esc(x.baru) + '</b></td><td>' + cl.map(c => '<s class="faint">' + esc(c || '(kosong)') + '</s><br>').join('') + esc(x.cat || '(kosong)') + '</td><td class="num">' + (x.sisLama.length > 1 ? '<span class="faint">' + x.sisLama.map(fmt).join(' + ') + ' =</span> ' : '') + '<b>' + fmt(x.sis) + '</b></td></tr>';
+  }).join('') + '</tbody></table></div>' + (r.ubah.length > MAKS ? '<div class="hint">… dan ' + fmt(r.ubah.length - MAKS) + ' perubahan lagi</div>' : '') : '<div class="hint">Tidak ada baris dataset yang berubah.</div>';
+  const m = openModal({
+    title: 'Periksa perubahan', size: 'lg',
+    body: '<div class="sum">' + chip('', esc(namaFile)) + chip('info', fmt(r.nNama) + ' baris ganti nama') + chip('info', fmt(r.nCat) + ' baris ganti kategori') + (r.nGabung ? chip('warn', fmt(r.nGabung) + ' baris digabung') : '') + '</div>'
+      + (r.nGabung ? '<div class="hint" style="margin-bottom:8px">Digabung: nama barunya sudah ada di BIN yang sama, jadi jadi satu baris dan QTY SISTEM dijumlahkan.</div>' : '') + catat + tabel,
+    foot: r.rows.length ? '<button class="btn" data-close>Batal</button><button class="btn pri" id="pb-go">Terapkan ke Google Sheet</button>' : '<button class="btn pri" data-close>Tutup</button>'
+  });
+  const go = $('#pb-go', m.root);
+  if (go) go.addEventListener('click', async () => {
+    m.close();
+    let baru;
+    sibukCocok('Memeriksa ulang sebelum menulis…');
+    try { baru = await hitungPerbaikan(baca); } catch (e) { return infoBox('Belum diterapkan', esc(e.message)); } finally { sibukCocok(''); }
+    if (!baru.rows.length) return infoBox('Belum diterapkan', 'Isi Sheet sudah berubah, tidak ada lagi yang bisa diganti. Upload ulang untuk melihat keadaannya.');
+    $('#imp-card') && $('#imp-card').scrollIntoView({ block: 'start' });
+    await uploadSheet({ rows: baru.rows }, 'replace');
+    periksaItem();
+  });
+}
+async function bukaPerbaikan(f) {
+  let rows = null;
+  try {
+    if (f.size > 20e6) throw new Error('File terlalu besar (maks 20 MB).');
+    if (/\.xls[xm]$/i.test(f.name)) {
+      const wb = await readXlsx(await f.arrayBuffer());
+      for (const sh of wb.sheets) { const x = await wb.rows(sh); if (headPerbaikan(x) >= 0) { rows = x; break; } }
+    } else if (/\.xls$/i.test(f.name)) throw new Error('Format .xls lama belum didukung. Simpan ulang sebagai .xlsx.');
+    else rows = parseDelim(await f.text());
+  } catch (e) { return toast('Gagal membaca file: ' + e.message, 'err'); }
+  await jalankanPerbaikan(f.name, rows);
 }
 on('click', '#ck-run', () => periksaItem());
-on('click', '[data-ck]', b => { if (b.dataset.ck === 'csv') return ckCSV(); CK.jenis = b.dataset.ck; paintCocok(); });
+on('click', '[data-ck]', b => { if (b.dataset.ck === 'xlsx') return ckExcel(); CK.jenis = b.dataset.ck; paintCocok(); });
 on('input', '#ck-q', t => { CK.q = t.value; ckTabel(); });
+on('change', '#ck-f', t => { const f = t.files[0]; t.value = ''; if (f) bukaPerbaikan(f); });
 
 function petugasCard() {
   if (!syReady()) return `<label class="fld"><span>Satu nama per baris <small>— muncul sebagai pilihan di “Pilih Nama”</small></span><textarea id="set-pt" rows="6">${esc(S.petugas.join('\n'))}</textarea></label><button class="btn pri" id="set-save">Simpan daftar petugas</button>`;
@@ -1465,7 +1663,7 @@ function vDataset() {
     <details class="paste" ${dsBusy ? 'hidden' : ''}><summary>Atau tempel data dari Excel / Google Sheets</summary><textarea id="imp-x" rows="6" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></details>
     <div id="up-body" class="prev"></div></div></div>
   <div class="card"><div class="card-h"><h3>${on ? 'Dataset di Google Sheet' : 'Dataset per Tim'}</h3>${on ? '<div class="r"><button type="button" class="btn sm" data-ds="reload">Muat ulang</button><button type="button" class="btn sm dng" data-ds="wipe" id="ds-wipe" disabled>Hapus semua dataset</button></div>' : ''}</div><div id="ds-table"></div></div>
-  <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
+  <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><label class="btn sm" style="cursor:pointer">Upload perbaikan<input type="file" id="ck-f" accept=".xlsx,.xlsm,.csv" hidden></label><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
   <div class="grid2" style="margin-top:0">
     <div class="card"><div class="card-h"><h3>Nama petugas per Tim</h3></div><div class="card-b" id="ds-pt">${petugasCard()}</div></div>
     <div class="card"><div class="card-h"><h3>Data &amp; backup</h3></div><div class="card-b">
