@@ -114,6 +114,9 @@ module.exports = async (req, res) => {
     catch (e) { return fail('Daftar item tidak bisa dibuka (token di Vercel berubah?). Buat ulang dengan tools/build-items.js.'); }
   }
   if (!ACTIONS.includes(body.action)) return fail('Aksi tidak dikenal.');
+  // halaman yang belum dimuat ulang bisa mengirim kembali item temuan yang sudah dihapus
+  if (body.action === 'submit' && Array.isArray(body.temuan) && body.temuan.length && !(Number(body.app) >= 2))
+    return fail('Halaman ini masih versi lama. Muat ulang (refresh) halaman, lalu kirim lagi.');
 
   try {
     // hanya penghubung yang menentukan siapa admin (boleh mengoreksi yang terkunci); butuh login aktif

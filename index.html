@@ -431,6 +431,8 @@ const blank = () => ({ v: 1, settings: {}, session: { tim: null, nama: '' }, pet
 function normalize(j) {
   const b = blank(), s = Object.assign(b, j, { settings: {}, session: Object.assign(b.session, j.session || {}) });
   s.rows = s.rows.filter(r => r && Number.isInteger(r.tim) && r.tim >= 1 && r.tim <= TIM_MAX);
+  // "sent: false" hanya dibuat versi lama untuk temuan yang sudah dihapus di Sheet lalu mau dikirim ulang: buang
+  s.rows = s.rows.filter(r => !(isTmn(r) && r.sent === false));
   for (const r of s.rows) {
     r.temuan = isTmn(r);
     // isian dari versi sebelum ada sambungan Sheet dianggap belum terkirim
@@ -2768,6 +2770,7 @@ function paintSync() {
 /* --- komunikasi --- */
 /* sesi yang dikirim: admin, atau sesi Tim yang dimaksud (kalau tanpa Tim: Tim mana pun yang sudah dibuka) */
 const sesiUntuk = body => adminMasuk() ? AKUN.sesi : sesiTim(body.tim) || sesiTim(S.session.tim) || Object.values(AKUN.tim)[0] || '';
+const VERSI_APP = 2;   // penghubung menolak item temuan dari halaman yang lebih lama
 async function api(action, body = {}, ms = 60000) {
   const url = PROXY ? PROXY_PATH : SY.url.trim();
   if (!PROXY && !/^https?:\/\//i.test(url)) throw new Error('Alamat web app belum benar (harus diawali https://).');
@@ -2776,7 +2779,7 @@ async function api(action, body = {}, ms = 60000) {
   const sesi = PROXY ? sesiUntuk(body) : '';
   try {
     // tanpa header Content-Type: permintaan tetap "sederhana" sehingga Apps Script tidak perlu CORS preflight
-    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action }, PROXY ? { sesi } : { token: SY.token })), signal: ctl.signal, redirect: 'follow' });
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { action, app: VERSI_APP }, PROXY ? { sesi } : { token: SY.token })), signal: ctl.signal, redirect: 'follow' });
     txt = await res.text();
   } catch (e) {
     throw new Error(e && e.name === 'AbortError' ? `Server tidak menjawab dalam ${Math.round(ms / 1000)} detik.` : PROXY ? 'Tidak bisa menghubungi server. Periksa internet.' : 'Tidak bisa menghubungi Google. Periksa internet dan alamat web app.');
