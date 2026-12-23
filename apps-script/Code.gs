@@ -162,7 +162,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.1';
+var VERSION = '1.9.2';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -386,6 +386,8 @@ function actionSubmit_(p) {
   if (!nama) throw new Error('Nama petugas wajib diisi.');
   var rows = Array.isArray(p.rows) ? p.rows : [], tem = Array.isArray(p.temuan) ? p.temuan : [];
   if (rows.length + tem.length > CFG.MAX_ROWS_PER_REQUEST) throw new Error('Terlalu banyak baris dalam satu kiriman (maks ' + CFG.MAX_ROWS_PER_REQUEST + ').');
+  // halaman atau file lama (termasuk yang menulis langsung tanpa Vercel) bisa mengirim kembali temuan yang sudah dihapus
+  if (tem.length && !(Number(p.app) >= 2)) throw new Error('Halaman ini masih versi lama. Muat ulang (refresh) halaman, lalu kirim lagi.');
 
   cekVer_(tim, p);
   var koreksi = cekKunci_(tim, p), catat = [];
