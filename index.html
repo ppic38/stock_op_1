@@ -227,13 +227,17 @@ input.auto:focus{outline:0}
 body.on-mulai main{padding-bottom:30px}
 .who-out{color:#cbd5e1;background:none;border:1px solid #334155;border-radius:8px;padding:5px 11px;font:inherit;font-weight:600;cursor:pointer}.who-out:hover{background:#1e293b}
 .akun-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-6px 0 18px;font-size:13.5px}.akun-line span{margin-right:auto}
-.rakbar{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:0 0 12px}.rakbar:empty{display:none}
-.rak-l{align-self:center;font-size:12.5px;color:var(--muted)}
-.rak{display:flex;align-items:center;gap:4px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:3px 6px 3px 3px}
-.rak.on{border-color:var(--brand)}.rak.kunci{background:#e2e8f0}
-.rak-n{border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:5px 9px;border-radius:9px;display:flex;flex-direction:column;line-height:1.3}
-.rak-n b{font-size:13.5px}.rak-n small{font-size:11.5px;color:var(--muted);white-space:nowrap}
-.rak.on .rak-n{background:var(--brand);color:#fff}.rak.on .rak-n small{color:#cbd5e1}
+.rakbar{margin:0 0 12px}.rakbar:empty{display:none}
+.rak-l{display:block;font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.rak-list{display:flex;gap:6px;overflow-x:auto;padding:0 0 6px;-webkit-overflow-scrolling:touch}
+@media (min-width:721px){.rak-list{flex-wrap:wrap;overflow:visible;padding:0}}
+.rak{flex:0 0 auto;min-width:66px;display:flex;flex-direction:column;align-items:center;line-height:1.3;background:#fff;color:inherit;font:inherit;border:1.5px solid var(--line);border-radius:11px;padding:6px 9px;cursor:pointer}
+.rak b{font-size:13.5px}.rak small{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.rak.penuh{background:#dcfce7;border-color:#86efac}.rak.kunci{background:#cbd5e1;border-color:#94a3b8}.rak.kunci small{color:inherit}
+.rak.on{background:var(--brand);border-color:var(--brand);color:#fff}.rak.on small{color:#cbd5e1}
+.rak-aksi{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:13.5px}
+.jm-kunci{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+
 .tbl tr.jm-on td{background:#eff6ff}.jm-tim{white-space:nowrap}.jm-rak{display:inline-flex;align-items:center;gap:4px;margin:2px 8px 2px 0}
 .jm-jam{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .jm-j{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:5px 11px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;line-height:1.3}
@@ -479,11 +483,13 @@ function idx() {
 const rowsOf = t => idx().byTim.get(t) || [];
 const terkunci = t => !!(S.kunci[t] && S.kunci[t].terkunci);    // hitungan 1 Tim sudah disubmit & dikunci
 const dikunci = t => terkunci(t) && !akunAdmin();                // admin yang masuk tetap boleh mengoreksi
-const rakDari = bin => (/^[A-Z]+/.exec(normT(bin)) || ['LAIN'])[0];   // rak = huruf depan BIN: A1.1 -> A, LP1 -> LP
-const infoRak = (t, rak) => (S.rak[t] || {})[rak] || null;           // { oleh, waktu } bila rak itu dikunci
+const rakDari = bin => (/^[A-Z]+\d*/.exec(normT(bin)) || ['LAIN'])[0];   // rak = huruf + nomor di depan BIN: E1.5 -> E1, LP1.2 -> LP1
+// kunci yang berlaku untuk satu rak ('E1', atau 'E' dari versi 1.7 yang mencakup semua rak E); '' bila tidak dikunci
+const kunciRak = (t, rak) => { const m = S.rak[t] || {}, h = rak.replace(/\d+$/, ''); return m[rak] ? rak : m[h] ? h : ''; };
+const infoRak = (t, rak) => (S.rak[t] || {})[kunciRak(t, rak)] || null;   // { oleh, waktu } bila rak itu dikunci
 const dikunciBaris = r => !akunAdmin() && (terkunci(r.tim) || !!infoRak(r.tim, rakDari(r.bin)));
 const akhir = r => r.h2 ?? r.fisik;                              // angka akhir: hitungan 2 bila ada
-let scriptRak = false;    // true = Apps Script sudah 1.7 (password Tim & kunci per rak)
+let scriptRak = false;    // true = Apps Script sudah 1.8 (kunci per rak bernomor)
 let scriptH2 = null;      // null = belum dicek; true = Apps Script sudah 1.6 (kunci & hitungan 2)
 const dataRows = t => rowsOf(t).filter(r => !isTmn(r));
 const tmnRows = t => rowsOf(t).filter(isTmn);
@@ -575,17 +581,20 @@ const view = $('#view'); let ROUTE = 'mulai';
 const UI = { q: '', f: 'all', cat: '', bin: '', item: '', rak: '', limit: 300, shown: [], onlyFilled: false, hideDemo: false, lastBin: '' };
 /* ---------- akun: Admin (kata sandi akun) / Stock Opname (password tiap Tim). Diperiksa server; aktif bila SANDI_ADMIN diisi di Vercel ---------- */
 const AKUN_KEY = 'grandso2026.akun.v1';
-const AKUN = { akun: '', sesi: '', tim: {}, wajib: false };      // tim = sesi tiap Tim yang passwordnya sudah dimasukkan di perangkat ini
+const AKUN = { akun: '', sesi: '', tim: {}, wajib: false };      // tim = sesi Tim yang passwordnya sudah dimasukkan; hanya di memori, tidak disimpan
 try { Object.assign(AKUN, JSON.parse(localStorage.getItem(AKUN_KEY)) || {}); } catch (e) { }
-if (!AKUN.tim || typeof AKUN.tim !== 'object') AKUN.tim = {};
-const simpanAkun = () => { try { localStorage.setItem(AKUN_KEY, JSON.stringify(AKUN)); } catch (e) { } };
+AKUN.tim = {};
+const simpanAkun = () => { try { localStorage.setItem(AKUN_KEY, JSON.stringify(Object.assign({}, AKUN, { tim: undefined }))); } catch (e) { } };
+simpanAkun();
+const TUTUP = new Set();   // Tim yang sudah ditinggalkan: sesinya hanya untuk mengirim sisa isian, membukanya perlu password lagi
 const wajibMasuk = () => PROXY ? !!PROXY.login : !!AKUN.wajib;
 const adminMasuk = () => AKUN.akun === 'admin' && !!AKUN.sesi;
 const perluMasuk = () => wajibMasuk() && !(AKUN.akun === 'pengisi' || adminMasuk());
 const isAdmin = () => !wajibMasuk() || adminMasuk();
 const akunAdmin = () => wajibMasuk() && adminMasuk();   // sudah masuk sebagai admin: menunya Rekap, Jam Input, Dataset
 const sesiTim = t => AKUN.tim[t] || '';
-const perluPass = t => wajibMasuk() && !adminMasuk() && !sesiTim(t);
+const perluPass = t => wajibMasuk() && !adminMasuk() && !sesiTim(t);              // untuk kirim / tarik data
+const mintaPass = t => wajibMasuk() && !adminMasuk() && (!sesiTim(t) || TUTUP.has(t));   // untuk membuka tampilan Tim
 const adaSesi = () => !wajibMasuk() || adminMasuk() || Object.keys(AKUN.tim).length > 0;   // boleh memanggil server
 function keluar() { Object.assign(AKUN, { akun: '', sesi: '', tim: {}, wajib: true }); simpanAkun(); route(); }
 /* password Tim tidak berlaku lagi (diganti di Sheet / kedaluwarsa): minta lagi */
@@ -660,10 +669,11 @@ function route() {
   let h = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
   if (!PAGES()[h]) h = hasSession() ? 'hitung' : 'mulai';
   if (h === 'masuk') h = hasSession() ? 'hitung' : 'mulai';
-  if ((h === 'hitung' || h === 'temuan' || h === 'hitung2') && (!hasSession() || perluPass(S.session.tim))) h = 'mulai';
+  if ((h === 'hitung' || h === 'temuan' || h === 'hitung2') && (!hasSession() || mintaPass(S.session.tim))) h = 'mulai';
   if (h === 'mulai' && akunAdmin()) h = 'rekap';                 // admin tidak memilih Tim dan Nama
-  if ((h === 'rekap' || h === 'jam' || h === 'dataset') && !isAdmin()) h = hasSession() && !perluPass(S.session.tim) ? 'hitung' : 'mulai';
+  if ((h === 'rekap' || h === 'jam' || h === 'dataset') && !isAdmin()) h = hasSession() && !mintaPass(S.session.tim) ? 'hitung' : 'mulai';
   if (perluMasuk()) h = 'masuk';
+  if (h === 'mulai' && ROUTE !== 'mulai') for (const t of Object.keys(AKUN.tim)) TUTUP.add(+t);   // kembali ke pilih Tim
   ROUTE = h; if (location.hash !== '#/' + h) { try { history.replaceState(null, '', '#/' + h); } catch (e) { } }
   paintChrome(); paintBanner(); PAGES()[h](); paintSync(); window.scrollTo(0, 0);
   if (h === 'rekap') { muatRekap(); muatH2A(); }
@@ -705,6 +715,8 @@ async function loadPetugas() {
   lastPetugas = Date.now();
   try { setPetugas(await api('petugas', {}, 30000)); } catch (e) { }
 }
+// disamarkan tanpa type=password, supaya browser tidak menawarkan menyimpan atau mengisinya lagi
+const SAMAR = !!(window.CSS && CSS.supports && CSS.supports('-webkit-text-security', 'disc'));
 function vMulai() {
   let tim = S.session.tim || null;
   view.innerHTML = `<div class="start"><div class="card start-c">
@@ -716,7 +728,7 @@ function vMulai() {
     <div class="hint bad" id="tim-warn" style="min-height:18px;margin-bottom:6px"></div>
     <div class="step"><span class="n">2</span><b id="nm-title">Petugas</b></div>
     <form id="passf" novalidate hidden>
-      <label class="fld"><span>Password Tim</span><input id="ptim" type="password" autocomplete="current-password" enterkeyhint="go"></label>
+      <label class="fld"><span>Password Tim</span><input id="ptim" ${SAMAR ? 'type="text" style="-webkit-text-security:disc" autocomplete="off"' : 'type="password" autocomplete="new-password"'} autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
       <div class="hint bad" id="pass-err" style="min-height:18px;margin:-6px 0 6px"></div>
       <button type="submit" class="btn pri big" id="pass-ok">Buka Tim →</button></form>
     <div id="petugas"></div>
@@ -736,7 +748,7 @@ function vMulai() {
   const passf = $('#passf'), ptim = $('#ptim'), perr = $('#pass-err'), pok = $('#pass-ok');
   paintNames = () => {
     if (!$('#petugas')) return;
-    const p = tim ? peran(tim) : { pic: '' }, tutup = !!tim && perluPass(tim);   // tutup = password Tim belum dimasukkan
+    const p = tim ? peran(tim) : { pic: '' }, tutup = !!tim && mintaPass(tim);   // tutup = password Tim belum dimasukkan
     passf.hidden = !tutup; $('#petugas').hidden = tutup; go.hidden = tutup;
     if (tutup && !pok.disabled) pok.textContent = `Buka TIM ${tim} →`;
     $('#nm-title').textContent = !tim ? 'Petugas' : tutup ? `Password TIM ${tim}` : `Petugas TIM ${tim}`;
@@ -753,20 +765,24 @@ function vMulai() {
     if (tim !== +b.dataset.tim) { ptim.value = ''; perr.textContent = ''; }
     tim = +b.dataset.tim; $$('.timb').forEach(x => x.classList.toggle('on', x === b));
     paintNames();
-    if (perluPass(tim) && matchMedia('(pointer:fine)').matches) ptim.focus();
+    if (mintaPass(tim) && matchMedia('(pointer:fine)').matches) ptim.focus();
   });
   passf.addEventListener('submit', async e => {
     e.preventDefault();
     const t = tim, sandi = ptim.value.trim(); if (!t || pok.disabled) return;
     if (!sandi) { perr.textContent = 'Isi password.'; ptim.focus(); return; }
     pok.disabled = true; pok.textContent = 'Memeriksa…'; perr.textContent = '';
+    let lanjut = false;
     try {
       if (!PROXY) throw new Error(proxyPending ? 'Masih menyambung, coba lagi sebentar.' : 'Tidak bisa menghubungi server. Periksa internet, lalu muat ulang halaman.');
       const j = await api('masuk', { akun: 'tim', tim: t, sandi }, 30000);
-      AKUN.tim[t] = j.sesi; simpanAkun(); ptim.value = '';
+      AKUN.tim[t] = j.sesi; TUTUP.delete(t); ptim.value = '';
       await Promise.all([loadPetugas(), checkLink()]); loadItems(); queueAuto(100);
+      lanjut = tim === t && ROUTE === 'mulai';
+      if (!lanjut) TUTUP.add(t);             // sudah pindah pilihan selagi diperiksa
     } catch (x) { perr.textContent = x.message; ptim.select(); }
     pok.disabled = false; pok.textContent = `Buka TIM ${tim} →`; paintNames(); paintSync(); refreshSyncLine();
+    if (lanjut && pic()) go.click();         // Tim tanpa nama di tab PETUGAS: isi nama dulu
   });
   inp.addEventListener('input', upd); inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !go.disabled) go.click(); });
   add.addEventListener('click', async () => {
@@ -776,7 +792,7 @@ function vMulai() {
     catch (e) { add.disabled = false; upd(); toast(/Aksi tidak dikenal/.test(e.message) ? OLD_SCRIPT : e.message, 'err'); }
   });
   go.addEventListener('click', async () => {
-    if (perluPass(tim)) return paintNames();
+    if (mintaPass(tim)) return paintNames();
     const ketik = namaTim();
     S.session = { tim, nama: membersOf(tim).find(n => same(n, ketik)) || ketik }; if (!S.names.includes(S.session.nama)) S.names.push(S.session.nama);
     UI.q = ''; UI.f = 'all'; UI.cat = UI.bin = UI.item = UI.rak = ''; UI.limit = 300; UI.lastBin = ''; touch();
@@ -831,12 +847,25 @@ function rakList(tim) {
 function paintRak() {
   const el = $('#rakbar'); if (!el) return;
   const t = S.session.tim, list = scriptRak && !S.demo ? rakList(t) : [];
-  el.innerHTML = list.length ? '<span class="rak-l">Kunci per rak</span>' + list.map(o => {
+  if (!list.length) { el.innerHTML = ''; return; }
+  const lama = $('.rak-list', el); if (lama) UI.rakX = lama.scrollLeft;   // posisi geser jangan kembali ke awal saat digambar ulang
+  const tombol = list.map(o => {
     const k = infoRak(t, o.rak), on = UI.rak === o.rak;
-    const aksi = k ? (isAdmin() ? `<button type="button" class="btn sm" data-rak-buka="${esc(o.rak)}">Buka</button>` : '')
-      : terkunci(t) ? '' : `<button type="button" class="btn sm" data-rak-kunci="${esc(o.rak)}">Kunci</button>`;
-    return `<div class="rak ${on ? 'on' : ''} ${k ? 'kunci' : ''}"><button type="button" class="rak-n" data-rak="${esc(o.rak)}" aria-pressed="${on}" title="${k ? `Dikunci ${esc(k.oleh)} pukul ${jam(k.waktu)}` : `Tampilkan rak ${esc(o.rak)} saja`}"><b>Rak ${esc(o.rak)}</b><small>${k ? 'Terkunci' : `${fmt(o.isi)}/${fmt(o.n)} terisi`}</small></button>${aksi}</div>`;
-  }).join('') : '';
+    return `<button type="button" class="rak${on ? ' on' : ''}${k ? ' kunci' : o.n && o.isi === o.n ? ' penuh' : ''}" data-rak="${esc(o.rak)}" aria-pressed="${on}"><b>${esc(o.rak)}</b><small>${k ? 'Terkunci' : `${fmt(o.isi)}/${fmt(o.n)}`}</small></button>`;
+  }).join('');
+  const pilih = list.find(o => o.rak === UI.rak);
+  let aksi = '<span class="hint">Ketuk rak untuk melihat isinya dan menguncinya.</span>';
+  if (pilih) {
+    const k = infoRak(t, pilih.rak);
+    aksi = k
+      ? `<span><b>Rak ${esc(pilih.rak)}</b> dikunci ${esc(k.oleh)} pukul ${jam(k.waktu)}</span>${isAdmin() ? `<button type="button" class="btn sm" data-rak-buka="${esc(kunciRak(t, pilih.rak))}">Buka</button>` : ''}`
+      : `<span><b>Rak ${esc(pilih.rak)}</b> · ${fmt(pilih.isi)} dari ${fmt(pilih.n)} terisi</span>${terkunci(t) ? '' : `<button type="button" class="btn sm pri" data-rak-kunci="${esc(pilih.rak)}">Kunci rak ${esc(pilih.rak)}</button>`}`;
+    aksi += `<button type="button" class="btn sm" data-rak="${esc(pilih.rak)}">Semua rak</button>`;
+  }
+  const terk = list.filter(o => infoRak(t, o.rak)).length;
+  el.innerHTML = `<span class="rak-l">Kunci per rak · ${fmt(terk)} dari ${fmt(list.length)} terkunci</span><div class="rak-list">${tombol}</div><div class="rak-aksi">${aksi}</div>`;
+  const baru = $('.rak-list', el); baru.scrollLeft = UI.rakX || 0;
+  baru.addEventListener('scroll', () => { UI.rakX = baru.scrollLeft; }, { passive: true });
 }
 function paintKpis() {
   const tabs = $('#tabs'); if (tabs) tabs.innerHTML = tabsHTML();
@@ -1508,7 +1537,7 @@ function vJam() {
     const s = stats(rowsOf(t)), isi = rowsOf(t).filter(r => r.fisik != null && pecahWaktu(r.ts)).map(r => r.ts.replace(' ', 'T')).sort();
     const k = terkunci(t) ? S.kunci[t] : null, rak = Object.keys(S.rak[t] || {}).sort(), p = peran(t);
     const status = (k ? `<span class="chip info" title="Disubmit oleh ${esc(k.oleh)}">Submit ${waktuTeks(k.waktu)}</span> ` : '')
-      + rak.map(r => `<span class="jm-rak" title="Dikunci ${esc(S.rak[t][r].oleh)}"><span class="chip">Rak ${esc(r)} · ${waktuTeks(S.rak[t][r].waktu)}</span><button type="button" class="btn sm" data-rak-buka="${esc(r)}" data-tim="${t}">Buka</button></span>`).join('');
+      + (rak.length ? `<span class="chip" title="${esc(rak.sort(urutBin).join(', '))}">${fmt(rak.length)} rak terkunci</span>` : '');
     trs.push(`<tr class="${JAM.tim === t ? 'jm-on' : ''}"><td><button type="button" class="btn sm jm-tim" data-jam-tim="${t}">TIM ${t} ›</button></td><td>${p.pic ? esc(p.pic) : '<span class="faint">–</span>'}</td><td class="num">${fmt(s.filled)}<small class="muted"> / ${fmt(s.n)}</small></td><td>${isi.length ? waktuTeks(isi[0]) : '<span class="faint">–</span>'}</td><td>${isi.length ? waktuTeks(isi[isi.length - 1]) : '<span class="faint">–</span>'}</td><td>${status || '<span class="faint">–</span>'}</td></tr>`);
   }
   view.innerHTML = `<div class="page-h"><div><h1>Jam input</h1>${rkKet()}</div></div>
@@ -1526,6 +1555,7 @@ function paintJamRinci() {
   if (JAM.rak && !raks.includes(JAM.rak)) JAM.rak = '';
   if (JAM.jam && !per.has(JAM.jam)) JAM.jam = '';
   el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>TIM ${t}</h3><span class="sub">${fmt(semua.length)} isian${JAM.h2Err ? ` · hitungan 2 gagal dimuat: ${esc(JAM.h2Err)}` : ''}</span></div>
+    ${Object.keys(S.rak[t] || {}).length ? `<div class="card-b"><div class="hint" style="margin-bottom:6px">Rak terkunci</div><div class="jm-kunci" style="margin:0">${Object.keys(S.rak[t]).sort(urutBin).map(r => `<span class="jm-rak" title="Dikunci ${esc(S.rak[t][r].oleh)}"><span class="chip">Rak ${esc(r)} · ${waktuTeks(S.rak[t][r].waktu)}</span><button type="button" class="btn sm" data-rak-buka="${esc(r)}" data-tim="${t}">Buka</button></span>`).join('')}</div></div>` : ''}
     ${semua.length ? `<div class="card-b"><div class="jm-jam">${[...per].sort().map(([k, n]) => `<button type="button" class="jm-j ${JAM.jam === k && k ? 'on' : ''}" data-jam="${esc(k)}" ${k ? '' : 'disabled'}><b>${esc(jamKeTeks(k))}</b><small>${fmt(n)} isian</small></button>`).join('')}</div>
     <div class="toolbar" style="margin:0"><input class="search flt" id="jm-q" type="search" placeholder="Cari BIN, ITEM, atau nama…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(JAM.q)}">
     <select id="jm-rak" aria-label="Rak"><option value="">Semua rak</option>${raks.map(r => `<option ${JAM.rak === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div></div>
@@ -2551,7 +2581,7 @@ async function checkLink() {
     const p = await api('ping', {}, 40000);
     const salah = !p.configured ? 'TOKEN di Apps Script belum diisi.' : !p.tokenOk ? 'Token tidak cocok: APPS_SCRIPT_TOKEN di Vercel berbeda dengan CFG.TOKEN di Apps Script.' : '';
     if (salah) throw new Error(salah);
-    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6; scriptRak = parseFloat(p.version) >= 1.7;
+    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6; scriptRak = parseFloat(p.version) >= 1.8;
     syState = 'idle'; syErr = ''; return '';
   } catch (e) { syState = 'fail'; syErr = e.message; return e.message; }
 }
@@ -2899,7 +2929,7 @@ async function testConn() {
       html += ` Tab ditemukan: ${have.length ? have.map(t => `TIM ${t.tim} (${t.error ? 'perlu diperiksa' : fmt(t.rows) + ' baris'})`).join(', ') : 'belum ada'}.`;
       if (miss.length) html += ` Belum ada: ${miss.map(t => 'TIM ' + t.tim).join(', ')}. Jalankan fungsi <span class="mono">setup</span> di Apps Script bila diperlukan.`;
     }
-    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6; scriptRak = parseFloat(p.version) >= 1.7;
+    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6; scriptRak = parseFloat(p.version) >= 1.8;
     if (scriptOld) html += ' <b>' + OLD_SCRIPT + '</b>';
     say(html, 'ok'); syState = 'idle'; syErr = '';
     try { const pt = await api('petugas', {}, 30000); if (pt.petugas.length) { setPetugas(pt); say(html + ` Daftar petugas diambil (${fmt(pt.petugas.length)} nama).`, 'ok'); } } catch (e) { }

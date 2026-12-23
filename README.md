@@ -70,11 +70,11 @@ Koreksi admin hanya berlaku bila login diaktifkan di Vercel.
 
 ## Password Tim, kunci per rak, dan jam input (versi 1.7)
 
-- **Password Tim**: akun Stock Opname tidak pakai kata sandi akun. Setelah memilih Tim, masukkan password Tim itu. Passwordnya ada di tab `PASS TIM` (baris 1 judul, `TIM | PASS`); huruf besar / kecil dianggap sama. Tim tanpa password tidak bisa dibuka. Pakai password yang tidak mudah ditebak; menggantinya di Sheet langsung mengeluarkan perangkat yang memakai password lama.
-- **Kunci per rak**: rak = huruf di depan BIN (`A1.1` → rak A, `LP1` → rak LP). Di menu Hitung, penginput menekan **Kunci** pada rak yang sudah selesai. Isian rak itu tidak bisa diubah lagi; hanya admin yang bisa **Buka**. Selisihnya tetap masuk Hitungan 2 saat Tim menekan Submit. Daftar rak terkunci disimpan di tab `KUNCI RAK`.
+- **Password Tim**: akun Stock Opname tidak pakai kata sandi akun. Setelah memilih Tim, masukkan password Tim itu. Passwordnya ada di tab `PASS TIM` (baris 1 judul, `TIM | PASS`); huruf besar / kecil dianggap sama. Tim tanpa password tidak bisa dibuka. Pakai password yang tidak mudah ditebak; menggantinya di Sheet langsung mengeluarkan perangkat yang memakai password lama. Password Tim tidak disimpan di perangkat: diminta lagi setelah halaman dimuat ulang atau setelah kembali ke layar pilih Tim. Begitu benar, langsung masuk ke halaman hitung. Isian yang belum terkirim saat halaman dimuat ulang tetap tersimpan dan dikirim setelah password dimasukkan lagi.
+- **Kunci per rak**: rak = huruf dan nomor di depan BIN (`E1.5` → rak E1, `B1.L` → rak B1, `LP1.2` → rak LP1). Di menu Hitung, ketuk rak untuk melihat isinya, lalu tekan **Kunci rak …**. Isian rak itu tidak bisa diubah lagi; hanya admin yang bisa **Buka** (di menu Hitung atau Jam Input). Selisihnya tetap masuk Hitungan 2 saat Tim menekan Submit. Daftar rak terkunci disimpan di tab `KUNCI RAK`. Perlu `Code.gs` versi 1.8.
 - **Jam Input** (admin): jam isian pertama dan terakhir tiap Tim, dan rincian per jam: BIN, item, jumlah, dan siapa yang mengisi. Yang tercatat adalah waktu terakhir tiap baris diisi.
 
-Urutan memperbarui: deploy `Code.gs` versi 1.7 dulu, baru terbitkan aplikasinya. Aplikasi lama tetap jalan dengan script baru, tetapi aplikasi baru butuh script 1.7 untuk membuka Tim.
+Urutan memperbarui: deploy `Code.gs` versi terbaru dulu, baru terbitkan aplikasinya. Aplikasi lama tetap jalan dengan script baru, tetapi aplikasi baru butuh script 1.7 untuk membuka Tim.
 
 ## Pasang penghubung (sekali)
 
@@ -100,7 +100,7 @@ Urutan memperbarui: deploy `Code.gs` versi 1.7 dulu, baru terbitkan aplikasinya.
 
 3. Deploy. Setiap mengubah variabel di atas, **Redeploy**.
 
-Login aktif bila `SANDI_ADMIN` diisi; pakai minimal 8 karakter. Akun Stock Opname memakai password Tim dari tab `PASS TIM`, jadi `SANDI_PENGISI` sudah tidak dipakai. Sesi berlaku 14 hari dan putus bila kata sandi atau password Tim diganti.
+Login aktif bila `SANDI_ADMIN` diisi; pakai minimal 8 karakter. Akun Stock Opname memakai password Tim dari tab `PASS TIM`, jadi `SANDI_PENGISI` sudah tidak dipakai. Sesi admin berlaku 14 hari; sesi Tim hanya selama halaman terbuka. Keduanya putus bila kata sandi atau password Tim diganti.
 
 Paket Hobby Vercel hanya untuk pemakaian pribadi / non-komersial.
 

@@ -162,7 +162,7 @@
 =====================================================================
 */
 
-var VERSION = '1.7.0';
+var VERSION = '1.8.0';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -185,7 +185,7 @@ var CFG = {
   H2_SHEET: 'HITUNGAN 2',        // baris selisih yang dihitung ulang; hitungan 1 tetap di tab TIM
   KOREKSI_SHEET: 'KOREKSI',      // catatan perubahan admin sesudah dikunci
   PASS_SHEET: 'PASS TIM',        // password tiap TIM (kolom A TIM, kolom B password), hanya dibaca
-  RAK_SHEET: 'KUNCI RAK',        // rak yang dikunci (TIM, huruf rak, oleh, waktu)
+  RAK_SHEET: 'KUNCI RAK',        // rak yang dikunci (TIM, rak mis. E1, oleh, waktu)
   MAX_ROWS_PER_REQUEST: 3000
 };
 
@@ -398,7 +398,7 @@ function actionSubmit_(p) {
   var res = { ok: true, tim: tim, updated: 0, cleared: 0, temuanUpdated: 0, appended: 0, deleted: 0,
               missing: [], invalid: [], conflicts: [], conflictCount: 0, at: now, rak: [] };
   var rakKunci = bacaRak_()[tim] || {}, admin = p.admin === true;
-  var rakTerkunci = function (b) { return !!rakKunci[rak_(b)]; };
+  var rakTerkunci = function (b) { return !!kunciRakBin_(rakKunci, b); };
   var tolakRak = function (b, it, hapus) {
     if (res.rak.length >= 500) return;
     var o = { bin: clean_(b), item: clean_(it), rak: rak_(b) };
@@ -546,7 +546,7 @@ function actionBaris_(p) {
   cekVer_(tim, p);
   var koreksi = cekKunci_(tim, p), rakKunci = bacaRak_()[tim] || {}, kenaRak = false;
   var cekRak = function (b0) {
-    if (!rakKunci[rak_(b0)]) return;
+    if (!kunciRakBin_(rakKunci, b0)) return;
     if (p.admin !== true) throw new Error('TERKUNCI: rak ' + rak_(b0) + ' TIM ' + tim + ' sudah dikunci. Hanya admin yang bisa mengubah.');
     kenaRak = true;
   };
@@ -1073,8 +1073,10 @@ function actionMasukTim_(p) {
 }
 
 var RAK_HEAD = ['TIM', 'RAK', 'DIKUNCI OLEH', 'WAKTU KUNCI'];
-// rak = huruf di depan kode BIN: A1.1 -> A, LP1 -> LP
-function rak_(bin) { var m = /^[A-Z]+/.exec(norm_(bin)); return m ? m[0] : 'LAIN'; }
+// rak = huruf dan nomor di depan kode BIN: E1.5 -> E1, B1.L -> B1, LP1.2 -> LP1
+function rak_(bin) { var m = /^[A-Z]+\d*/.exec(norm_(bin)); return m ? m[0] : 'LAIN'; }
+// kunci yang berlaku untuk satu BIN; kunci huruf saja dari versi 1.7 (mis. E) tetap mencakup semua rak E
+function kunciRakBin_(milik, bin) { var r = rak_(bin); return milik[r] || milik[r.replace(/\d+$/, '')] || null; }
 function bacaRak_() {
   var out = {};
   bacaTabel_(CFG.RAK_SHEET, RAK_HEAD.length).forEach(function (b) {
@@ -1086,7 +1088,7 @@ function bacaRak_() {
 }
 function tulisRak_(semua) {
   var baris = [];
-  for (var t = 1; t <= CFG.TIM_MAX; t++) Object.keys(semua[t] || {}).sort().forEach(function (r) {
+  for (var t = 1; t <= CFG.TIM_MAX; t++) Object.keys(semua[t] || {}).sort(function (a, b) { return a.localeCompare(b, 'en', { numeric: true }); }).forEach(function (r) {
     baris.push(['TIM ' + t, r, semua[t][r].oleh, semua[t][r].waktu]);
   });
   tulisTabel_(CFG.RAK_SHEET, RAK_HEAD, baris, RAK_HEAD.length);
