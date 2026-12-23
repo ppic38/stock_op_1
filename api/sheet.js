@@ -10,12 +10,12 @@
 
 const zlib = require('zlib'), crypto = require('crypto');
 
-const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan', 'kunci', 'buka_kunci', 'pasangan', 'hitung2', 'hitung2_status', 'hitung2_simpan', 'hitung2_kunci', 'hitung2_rinci', 'koreksi2', 'kunci_rak', 'buka_rak'];
-// ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM, buka kunci dan pasangan hitungan kedua
-const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan', 'buka_kunci', 'pasangan', 'hitung2_status', 'hitung2_rinci', 'koreksi2', 'buka_rak'];
+const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan', 'kunci', 'buka_kunci', 'pasangan', 'hitung2', 'hitung2_status', 'hitung2_simpan', 'hitung2_kunci', 'hitung2_rinci', 'koreksi2', 'kunci_rak', 'buka_rak', 'part2_status', 'part2_atur', 'kunci_rak2', 'buka_rak2'];
+// ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM, buka kunci, buka Hitungan 2 dan pasangannya
+const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan', 'buka_kunci', 'pasangan', 'hitung2_status', 'hitung2_rinci', 'koreksi2', 'buka_rak', 'part2_atur', 'buka_rak2'];
 // yang boleh dipakai sesi Tim; selain ping/petugas/items hanya untuk Timnya sendiri
-const AKSI_TIM = ['ping', 'petugas', 'items', 'petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci'];
-const TIM_SENDIRI = ['petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci'];
+const AKSI_TIM = ['ping', 'petugas', 'items', 'petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci', 'part2_status', 'kunci_rak2'];
+const TIM_SENDIRI = ['petugas_tambah', 'dataset', 'submit', 'kunci', 'kunci_rak', 'hitung2', 'hitung2_simpan', 'hitung2_kunci', 'kunci_rak2'];
 const SESI_HARI = 14;
 
 const hash = s => crypto.createHash('sha256').update(s).digest();
