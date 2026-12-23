@@ -127,6 +127,7 @@ a.kpi:hover{border-color:#94a3b8}
 .eh{display:block;font-size:11px;color:var(--muted);min-height:14px;text-align:right;margin-top:2px}
 .eh.bad{color:var(--bad)}
 .qw{display:flex;align-items:center;gap:10px}
+.q[readonly]{background:#f1f5f9;color:var(--muted)}.h2a-tbl td:first-child{white-space:nowrap}.h2a-tbl td .btn{margin-top:4px}.kunci-info{margin:10px 0 0}
 .c-fis .eh{flex:none;min-width:64px;margin:0;font-size:18px;font-weight:800;color:var(--ink);text-align:right;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 th.h-qty span{float:right}
 .c-meta{color:var(--muted);font-size:12.5px;white-space:nowrap}
@@ -410,7 +411,7 @@ function toNum(v) {
 }
 
 /* ---------- state ---------- */
-const blank = () => ({ v: 1, settings: {}, session: { tim: null, nama: '' }, petugas: [], daftar: [], names: [], rows: [], tomb: [], ver: {}, demo: false, keypad: false });
+const blank = () => ({ v: 1, settings: {}, session: { tim: null, nama: '' }, petugas: [], daftar: [], names: [], rows: [], tomb: [], ver: {}, kunci: {}, h2: {}, demo: false, keypad: false });
 function normalize(j) {
   const b = blank(), s = Object.assign(b, j, { settings: {}, session: Object.assign(b.session, j.session || {}) });
   s.rows = s.rows.filter(r => r && Number.isInteger(r.tim) && r.tim >= 1 && r.tim <= TIM_MAX);
@@ -464,13 +465,17 @@ function idx() {
   return mVal;
 }
 const rowsOf = t => idx().byTim.get(t) || [];
+const terkunci = t => !!(S.kunci[t] && S.kunci[t].terkunci);    // hitungan 1 Tim sudah disubmit & dikunci
+const dikunci = t => terkunci(t) && !akunAdmin();                // admin yang masuk tetap boleh mengoreksi
+const akhir = r => r.h2 ?? r.fisik;                              // angka akhir: hitungan 2 bila ada
+let scriptH2 = null;      // null = belum dicek; true = Apps Script sudah 1.6 (kunci & hitungan 2)
 const dataRows = t => rowsOf(t).filter(r => !isTmn(r));
 const tmnRows = t => rowsOf(t).filter(isTmn);
 function stats(list) {
   const o = { n: 0, filled: 0, fis: 0, tmn: 0, tmnQty: 0, names: [] }, nm = new Set();
   for (const r of list) {
     if (isTmn(r)) { o.tmn++; o.tmnQty += r.fisik || 0; if (r.nama) nm.add(r.nama); continue; }
-    o.n++; if (r.fisik != null) { o.filled++; o.fis += r.fisik; if (r.nama) nm.add(r.nama); }
+    o.n++; if (akhir(r) != null) o.fis += akhir(r); if (r.fisik != null) { o.filled++; if (r.nama) nm.add(r.nama); }
   }
   o.left = o.n - o.filled; o.names = [...nm]; o.pct = o.n ? Math.round(o.filled / o.n * 100) : 0; return o;
 }
@@ -592,14 +597,14 @@ function vMasuk() {
   pilih(akun);
   if (matchMedia('(pointer:fine)').matches) setTimeout(() => inp.focus(), 40);
 }
-const PAGES = () => ({ masuk: vMasuk, mulai: vMulai, hitung: vHitung, temuan: vTemuan, rekap: vRekap, dataset: vDataset });
+const PAGES = () => ({ masuk: vMasuk, mulai: vMulai, hitung: vHitung, hitung2: vHitung2, temuan: vTemuan, rekap: vRekap, dataset: vDataset });
 const HND = {};
 function on(type, sel, fn) { if (!HND[type]) { HND[type] = []; view.addEventListener(type, e => { for (const [s, f] of HND[type]) { const t = e.target.closest && e.target.closest(s); if (t && view.contains(t)) f(t, e); } }); } HND[type].push([sel, fn]); }
 
 function paintChrome() {
   const start = ROUTE === 'mulai' || ROUTE === 'masuk', at = ROUTE === 'temuan' ? 'hitung' : ROUTE, s = S.session;
   document.body.classList.toggle('on-mulai', start);       // layar awal: tanpa menu, sampai menekan "Mulai hitung"
-  $('#nav').innerHTML = start || (wajibMasuk() && !isAdmin()) ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
+  $('#nav').innerHTML = start ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung'], ['hitung2', 'Hitungan 2']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
   $('#who').innerHTML = start ? '' : akunAdmin() ? '<span class="who-chip"><b>ADMIN</b></span><button type="button" class="who-out" data-keluar>Keluar</button>' : hasSession() ? `<a class="who-chip" href="#/mulai" title="Ganti Tim atau Nama"><b>TIM ${s.tim}</b><i></i><span>${esc(s.nama)}</span></a><a class="who-sw" href="#/mulai">Ganti</a>` : `<a class="who-sw pri" href="#/mulai">Pilih Tim &amp; Nama</a>`;
 }
 /* Hitung = satu menu, dua bagian: daftar dan item temuan */
@@ -610,7 +615,10 @@ function tabsHTML() {
 const headHTML = () => {
   const p = peran(S.session.tim);
   const tim = p.pic ? `<div class="muted">PIC (penginput): <b>${esc(p.pic)}</b>${p.hitung ? ` · Penghitung: <b>${esc(p.hitung)}</b>` : ''}</div>` : '';
-  return `<div class="page-h"><div><h1>TIM ${S.session.tim} <span class="by">· ${esc(S.session.nama)}</span></h1>${tim}</div></div><div class="seg" id="tabs" role="tablist">${tabsHTML()}</div>`;
+  const t = S.session.tim, k = terkunci(t) ? S.kunci[t] : null;
+  const tombol = ROUTE === 'hitung' && !k && scriptH2 === true && !S.demo && dataRows(t).length ? '<button type="button" class="btn" data-kunci style="margin-left:auto">Submit &amp; kunci hitungan 1</button>' : '';
+  const info = k ? `<div class="card kunci-info"><div class="card-b"><span class="chip info">Terkunci</span> Hitungan 1 TIM ${t} disubmit oleh <b>${esc(k.oleh)}</b> pukul ${jam(k.waktu)}. ${akunAdmin() ? 'Anda admin: angka masih bisa dikoreksi, setiap perubahan dicatat di tab KOREKSI.' : 'Angka tidak bisa diubah.'} Baris yang selisih dihitung ulang oleh <b>TIM ${k.oleh2}</b>.</div></div>` : '';
+  return `<div class="page-h"><div><h1>TIM ${t} <span class="by">· ${esc(S.session.nama)}</span></h1>${tim}</div>${tombol}</div>${info}<div class="seg" id="tabs" role="tablist">${tabsHTML()}</div>`;
 };
 function paintBanner() {
   $('#banner').innerHTML = S.demo && !UI.hideDemo ? `<div><b>Data contoh.</b><span>Dataset di bawah hanya contoh. Import dataset asli di menu Dataset.</span><span class="sp"></span><button class="btn sm" data-g="clear-demo">Hapus data contoh</button><button class="btn sm" data-g="hide-demo">Sembunyikan</button></div>` : '';
@@ -619,13 +627,14 @@ function route() {
   let h = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
   if (!PAGES()[h]) h = hasSession() ? 'hitung' : 'mulai';
   if (h === 'masuk') h = hasSession() ? 'hitung' : 'mulai';
-  if ((h === 'hitung' || h === 'temuan') && !hasSession()) h = 'mulai';
+  if ((h === 'hitung' || h === 'temuan' || h === 'hitung2') && !hasSession()) h = 'mulai';
   if (h === 'mulai' && akunAdmin()) h = 'rekap';                 // admin tidak memilih Tim dan Nama
   if ((h === 'rekap' || h === 'dataset') && !isAdmin()) h = hasSession() ? 'hitung' : 'mulai';
   if (perluMasuk()) h = 'masuk';
   ROUTE = h; if (location.hash !== '#/' + h) { try { history.replaceState(null, '', '#/' + h); } catch (e) { } }
   paintChrome(); paintBanner(); PAGES()[h](); paintSync(); window.scrollTo(0, 0);
-  if (h === 'rekap') muatRekap();
+  if (h === 'rekap') { muatRekap(); muatH2A(); }
+  if (h === 'hitung2') muatH2();
 }
 const rerender = () => { const y = window.scrollY; paintChrome(); paintBanner(); PAGES()[ROUTE](); paintSync(); window.scrollTo(0, y); };
 window.addEventListener('hashchange', route);
@@ -747,7 +756,7 @@ function filtered(list) {
     return true;
   });
 }
-const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td>`;
+const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" ${dikunci(r.tim) ? 'readonly ' : ''}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td>`;
 function rowHTML(r) {
   return `<tr data-id="${r.id}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}</tr>`;
 }
@@ -855,6 +864,233 @@ on('click', '[data-act]', async (b) => {
   }
 });
 
+/* ---------- SUBMIT & KUNCI hitungan 1, lalu HITUNGAN 2: baris selisih milik Tim pasangan, tanpa melihat angka apa pun ---------- */
+const H2 = { sibuk: false, err: '', q: '', f: 'all', limit: 300, kirim: false, gagal: '' };
+const H2A = { data: null, sibuk: false, err: '' };
+const H2R = { tim: 0, rows: [], sibuk: '', q: '', limit: 200, ubah: new Map() };      // admin: lihat & koreksi hitungan 2
+let h2Timer = 0;
+const h2Kunci = r => r.bin + '|' + r.item + '|' + (r.temuan ? 'T' : '') + '|' + r.n;
+const h2Semua = () => Object.values(S.h2).flatMap(d => d.sasaran);
+const h2Tertunda = () => h2Semua().reduce((n, s) => n + s.rows.filter(r => r.dirty).length, 0);
+const h2Terbuka = s => s.terkunci && !s.terkunci2;                                      // boleh diisi Tim penghitung
+const h2BisaKirim = () => h2Semua().some(s => h2Terbuka(s) && s.rows.some(r => r.dirty));
+const PERLU_16 = 'Apps Script di Google perlu diperbarui ke versi 1.6 (tempel Code.gs, lalu Deploy versi baru).';
+const jam = w => esc(String(w).slice(11, 16));
+
+on('click', '[data-kunci]', async (b) => {
+  const tim = S.session.tim; b.disabled = true;
+  try {
+    await waitIdle(); await runSync('sync', { silent: true });        // semua isian perangkat ini harus sudah di Sheet
+    if (terkunci(tim)) return rerender();
+    if (syState === 'fail' || S.rows.some(r => r.tim === tim && needsSend(r))) return toast('Masih ada isian TIM ' + tim + ' yang belum terkirim. Cek sambungan, lalu coba lagi.', 'err');
+    const list = dataRows(tim), kosong = list.filter(r => r.fisik == null).length, tolak = rowsOf(tim).filter(r => r.syncErr).length;
+    const ya = await confirmBox({
+      title: `Submit hitungan 1 TIM ${tim}?`, okText: 'Submit & kunci', typed: 'KUNCI',
+      msg: `Setelah disubmit, angka TIM ${tim} <b>terkunci</b> (hanya admin yang bisa mengubah). Pastikan semua HP di tim ini sudah terkirim.${kosong ? `<p><b>${fmt(kosong)} dari ${fmt(list.length)} baris belum diisi</b> dan dianggap 0.</p>` : ''}${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`
+    });
+    if (!ya) return;
+    const j = await api('kunci', { tim, ver: S.ver[tim] || '', nama: S.session.nama || 'APP' }, 120000);
+    S.kunci[tim] = j.kunci; touch(true); rerender();
+    toast(`Tersubmit dan terkunci. ${fmt(j.selisih)} baris masuk Hitungan 2 (TIM ${j.kunci.oleh2}).`);
+  } catch (e) { toast(STALE.test(e.message) ? 'Dataset TIM sudah diganti. Muat ulang halaman.' : e.message, 'err'); }
+  finally { b.disabled = false; }
+});
+
+/* Tim sudah dikunci: isian yang belum terkirim tidak bisa lagi masuk, dibuang dan diberitahukan */
+function buangTertunda(tim, lost) {
+  for (const r of S.rows.filter(r => r.tim === tim && r.dirty && !manualRow(r))) {
+    if (needsSend(r) || r.syncErr) lost.push({ tim, bin: r.bin, item: r.item, fisik: r.fisik });
+    if (isTmn(r) && !r.sent) S.rows.splice(S.rows.indexOf(r), 1); else { r.dirty = 0; delete r.syncErr; }
+  }
+  S.tomb = S.tomb.filter(x => x.tim !== tim); touch(true);
+}
+function kunciNotice(lost) {
+  openModal({
+    title: 'Tim sudah dikunci', size: 'sm',
+    body: `<p style="margin-top:0">Hitungan 1 sudah disubmit dan dikunci, jadi <b>${fmt(lost.length)} isian di perangkat ini tidak terkirim</b>. Catat bila perlu, lalu minta admin mengoreksi.</p><ul class="sy-list">${lost.slice(0, 40).map(r => `<li>TIM ${r.tim} · ${esc(r.bin)} · ${esc(r.item)}: ${r.fisik == null ? 'dikosongkan' : fmt(r.fisik)}</li>`).join('')}</ul>`,
+    foot: '<button class="btn pri" data-close>Mengerti</button>'
+  });
+}
+
+async function muatH2() {
+  const tim = S.session.tim;
+  if (H2.sibuk || !tim || proxyPending || perluMasuk() || !syReady() || scriptH2 !== true) return paintH2();
+  H2.sibuk = true; H2.err = ''; paintH2();
+  try {
+    await kirimH2();
+    const j = await api('hitung2', { tim }, 120000), lama = S.h2[tim] || { sasaran: [] };
+    const sasaran = j.sasaran.map(s => {
+      const dulu = lama.sasaran.find(x => x.tim === s.tim), tunda = new Map();
+      if (dulu && dulu.ver === s.ver) for (const r of dulu.rows) if (r.dirty) tunda.set(h2Kunci(r), r);
+      if (s.terkunci2 && tunda.size) { toast(`Hitungan 2 TIM ${s.tim} sudah disubmit. ${fmt(tunda.size)} isian di perangkat ini tidak terkirim.`, 'err'); tunda.clear(); }
+      s.rows = s.rows.map(r => tunda.get(h2Kunci(r)) || { ...r, fx: '' });
+      if (!s.terkunci && tunda.size) s.rows = [...tunda.values()];    // kunci sedang dibuka admin: isian disimpan sampai dikunci lagi
+      return s;
+    });
+    S.h2[tim] = { nama: lama.nama || S.session.nama, sasaran }; touch();
+  } catch (e) { H2.err = e.message; }
+  H2.sibuk = false; paintH2(); paintSync();
+}
+async function kirimH2() {
+  if (H2.kirim || !syReady() || perluMasuk() || scriptH2 !== true || !h2BisaKirim()) return;
+  H2.kirim = true; clearTimeout(h2Timer); H2.gagal = '';
+  let segar = false;
+  try {
+    for (const [tim, d] of Object.entries(S.h2)) for (const s of d.sasaran) {
+      if (!h2Terbuka(s)) continue;
+      const kena = s.rows.filter(r => r.dirty).slice(0, SY_BATCH).map(r => ({ r, v: r.v }));
+      if (!kena.length) continue;
+      try {
+        const res = await api('hitung2_simpan', { tim: +tim, target: s.tim, ver: s.ver || '', nama: d.nama || 'APP', rows: kena.map(({ r }) => ({ bin: r.bin, item: r.item, temuan: r.temuan, n: r.n, fisik: r.fisik })) }, 120000);
+        for (const x of kena) if (x.r.v === x.v) x.r.dirty = 0;
+        if (res.missing && res.missing.length) toast(`${fmt(res.missing.length)} baris hitungan 2 tidak lagi ada di daftar selisih TIM ${s.tim}. Tekan Muat ulang.`, 'err');
+      } catch (e) {
+        if (/TERKUNCI2/.test(e.message)) { s.terkunci2 = true; s.rows.forEach(r => r.dirty = 0); segar = true; toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); }
+        else if (/BELUM_DIKUNCI|BUKAN_PASANGAN/.test(e.message)) { s.terkunci = false; toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); }
+        else if (STALE.test(e.message)) { s.rows = []; toast(`Dataset TIM ${s.tim} sudah diganti. Hitungan 2 yang belum terkirim dibuang.`, 'err'); }
+        else H2.gagal = e.message;
+      }
+    }
+  } finally { H2.kirim = false; touch(); paintSync(); if (!H2.gagal && h2BisaKirim()) h2Timer = setTimeout(kirimH2, 800); if (segar && ROUTE === 'hitung2') setTimeout(muatH2, 0); }
+}
+
+function vHitung2() {
+  const tim = S.session.tim;
+  view.innerHTML = `<div class="page-h"><div><h1>Hitungan 2 <span class="by">· TIM ${tim} · ${esc(S.session.nama)}</span></h1></div></div>
+  <div class="muted lead">Hitung ulang baris yang selisih milik tim pasangan. Isi jumlah yang <b>benar-benar ada</b> (0 bila tidak ada), lalu <b>Submit &amp; kunci</b>. Angka sistem dan hitungan 1 tidak ditampilkan.</div>
+  <div class="find"><input class="search flt" id="h2q" type="search" placeholder="Cari BIN atau ITEM…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(H2.q)}"></div>
+  <div class="toolbar"><select id="h2f" aria-label="Filter"><option value="all">Semua baris</option><option value="belum">Belum dihitung</option><option value="isi">Sudah dihitung</option></select><span class="sp"></span><label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label><button type="button" class="btn" data-h2="muat">Muat ulang</button></div>
+  <div id="h2-body"></div>`;
+  $('#h2f').value = H2.f; paintH2();
+}
+const h2Hitung = s => `${fmt(s.rows.filter(r => r.fisik != null).length)} dari ${fmt(s.rows.length)} baris sudah dihitung ulang`;
+function paintH2() {
+  const el = $('#h2-body'); if (!el) return;
+  const d = S.h2[S.session.tim], q = normT(H2.q), a = document.activeElement;
+  const fokus = a && a.classList.contains('h2i') ? { s: a.closest('tr').dataset.s, k: a.closest('tr').dataset.k } : null;
+  const pesan = proxyPending ? 'Menyambung…' : !syReady() ? 'Belum tersambung ke Google Sheet.' : scriptH2 === false ? PERLU_16 : H2.err ? 'Gagal memuat: ' + H2.err : H2.sibuk ? 'Memuat dari Google Sheet…' : '';
+  const kartu = !d ? '' : d.sasaran.map(s => {
+    const tombol = h2Terbuka(s) && s.rows.length ? `<button type="button" class="btn pri" data-h2k="${s.tim}">Submit &amp; kunci hitungan 2</button>` : '';
+    let badan;
+    if (!s.rows.length) badan = `<div class="card-b hint">${s.terkunci ? 'Tidak ada selisih, tidak ada yang perlu dihitung ulang.' : `TIM ${s.tim} belum submit hitungan 1. Tunggu, lalu tekan Muat ulang.`}</div>`;
+    else {
+      const list = [...s.rows].sort((x, y) => isReject(x) - isReject(y) || urutBin(x.bin, y.bin))
+        .filter(r => (H2.f === 'all' || (H2.f === 'isi') === (r.fisik != null)) && (!q || (r.bin + ' ' + r.item).includes(q)));
+      badan = (s.terkunci2 ? `<div class="card-b"><span class="chip info">Terkunci</span> Hitungan 2 sudah disubmit oleh <b>${esc(s.oleh3)}</b> pukul ${jam(s.waktu2)}. Hanya admin yang bisa mengubah.</div>` : '')
+        + (s.terkunci ? '' : `<div class="card-b hint">Kunci TIM ${s.tim} sedang dibuka. Isian di bawah terkirim setelah dikunci lagi.</div>`)
+        + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Terbuka(s) ? '' : 'readonly '}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok.</div>')
+        + (tombol ? `<div class="card-b">${tombol}</div>` : '');
+    }
+    return `<div class="card" style="margin-top:12px"><div class="card-h"><h3>Milik TIM ${s.tim}</h3><span class="sub"><span class="h2-n">${s.rows.length ? h2Hitung(s) : ''}</span>${s.pic2 ? ` · PIC hitungan 2: <b>${esc(s.pic2)}</b>` : ''}</span></div>${badan}</div>`;
+  }).join('') || (d && !pesan ? `<div class="card"><div class="card-b hint">Belum ada tim yang ditugaskan untuk dihitung ulang oleh TIM ${S.session.tim}. Atur di akun Admin, menu Rekap.</div></div>` : '');
+  el.innerHTML = (pesan ? `<div class="hint ${H2.err || scriptH2 === false ? 'bad' : ''}" style="margin-bottom:8px">${esc(pesan)}</div>` : '') + kartu;
+  if (fokus) { const tr = [...$$('#h2-body tr[data-k]')].find(x => x.dataset.s === fokus.s && x.dataset.k === fokus.k); if (tr) $('.h2i', tr).focus(); }
+}
+on('input', '.h2i', inp => {
+  const tr = inp.closest('tr'), d = S.h2[S.session.tim]; if (!d) return;
+  const s = d.sasaran.find(x => x.tim === +tr.dataset.s), r = s && s.rows.find(x => h2Kunci(x) === tr.dataset.k); if (!r || !h2Terbuka(s)) return;
+  const ev = evalExpr(inp.value), hint = $('.eh', tr);
+  if (!ev.ok) { inp.classList.add('bad'); inp.title = ev.err; hint.textContent = ''; return; }
+  inp.classList.remove('bad'); inp.title = '';
+  r.fisik = ev.empty ? null : ev.val; r.fx = ev.isExpr ? inp.value.trim() : ''; r.dirty = 1; r.v = (r.v || 0) + 1; d.nama = S.session.nama;
+  hint.textContent = ev.empty ? '' : fmt(ev.val); tr.classList.toggle('r-ok', r.fisik != null); $('.h2-n', tr.closest('.card')).textContent = h2Hitung(s);
+  touch(); H2.gagal = ''; clearTimeout(h2Timer); h2Timer = setTimeout(kirimH2, 1500); paintSync();
+});
+on('keydown', '.h2i', (inp, e) => {
+  if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return; e.preventDefault();
+  const a = [...$$('.h2i')], n = a[a.indexOf(inp) + (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1)];
+  if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); }
+  if (e.key === 'Enter') kirimH2();
+});
+on('input', '#h2q', t => { H2.q = t.value; H2.limit = 300; paintH2(); });
+on('change', '#h2f', t => { H2.f = t.value; H2.limit = 300; paintH2(); });
+on('click', '[data-h2]', b => { if (b.dataset.h2 === 'muat') muatH2(); else { H2.limit += 300; paintH2(); } });
+on('click', '[data-h2k]', async b => {
+  const tim = S.session.tim, d = S.h2[tim], target = +b.dataset.h2k; if (!d) return; b.disabled = true;
+  try {
+    clearTimeout(h2Timer); H2.gagal = '';
+    for (let i = 0; i < 100 && (H2.kirim || (h2BisaKirim() && !H2.gagal)); i++) { await kirimH2(); if (H2.kirim) await new Promise(ok => setTimeout(ok, 200)); }
+    const s = d.sasaran.find(x => x.tim === target);
+    if (!s || !h2Terbuka(s)) return paintH2();
+    if (s.rows.some(r => r.dirty)) return toast('Masih ada isian yang belum terkirim. Cek sambungan, lalu coba lagi.', 'err');
+    const kosong = s.rows.filter(r => r.fisik == null).length;
+    if (kosong) { H2.f = 'belum'; $('#h2f').value = 'belum'; paintH2(); return toast(`${fmt(kosong)} baris TIM ${target} belum diisi. Isi 0 bila barangnya tidak ada.`, 'err'); }
+    if (!(await confirmBox({ title: `Submit hitungan 2 TIM ${target}?`, okText: 'Submit & kunci', typed: 'KUNCI', msg: `${fmt(s.rows.length)} baris sudah diisi. Setelah disubmit, angkanya <b>terkunci</b> (hanya admin yang bisa mengubah).` }))) return;
+    const j = await api('hitung2_kunci', { tim, target, ver: s.ver || '', nama: d.nama || S.session.nama }, 120000);
+    Object.assign(s, { terkunci2: true, oleh3: j.kunci.oleh3, waktu2: j.kunci.waktu2 }); touch(true); H2.f = 'all'; $('#h2f').value = 'all'; paintH2();
+    toast(`Hitungan 2 TIM ${target} tersubmit dan terkunci.`);
+  } catch (e) { toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); muatH2(); }
+  finally { b.disabled = false; }
+});
+
+/* admin: status, siapa menghitung ulang, PIC hitungan 2, buka kunci, koreksi */
+async function muatH2A() {
+  if (H2A.sibuk || proxyPending || perluMasuk() || !rkSambung() || scriptH2 !== true) return paintH2A();
+  H2A.sibuk = true; H2A.err = ''; paintH2A();
+  try { H2A.data = (await api('hitung2_status', {}, 120000)).tims; } catch (e) { H2A.err = e.message; }
+  H2A.sibuk = false; paintH2A();
+}
+function paintH2A() {
+  const el = $('#h2a'); if (!el) return;
+  if (!rkSambung()) { el.innerHTML = ''; return; }
+  const a = H2A.data;
+  const pilih = t => `<select data-pasang="${t.tim}" aria-label="Penghitung ulang TIM ${t.tim}">${Array.from({ length: TIM_MAX }, (_, i) => i + 1).filter(n => n !== t.tim).map(n => `<option value="${n}" ${n === t.oleh2 ? 'selected' : ''}>TIM ${n}</option>`).join('')}</select>`;
+  const pic = t => `<input class="flt" data-pic2="${t.tim}" list="h2-nama" value="${esc(t.pic2)}" placeholder="nama PIC" autocomplete="off" aria-label="PIC hitungan 2 TIM ${t.tim}" style="width:130px">`;
+  const status = (ya, oleh, waktu) => ya ? `<span class="chip ok">Terkunci</span> <small class="muted">${esc(oleh)} · ${jam(waktu)}</small>` : '<span class="chip">Belum</span>';
+  const tombol = (aksi, t, label) => `<button type="button" class="btn sm" data-h2a="${aksi}" data-tim="${t.tim}">${label}</button>`;
+  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Hitungan 2</h3><span class="sub">Baris yang selisih per BIN, dihitung ulang tim lain</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptH2 === false ? `<div class="card-b hint bad">${PERLU_16}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<datalist id="h2-nama">${nameList().map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="scroll"><table class="tbl h2a-tbl" style="min-width:860px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Hitungan 2</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Lihat') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
+async function muatH2R(tim) {
+  Object.assign(H2R, { tim, rows: [], sibuk: 'Memuat…', q: '', limit: 200 }); H2R.ubah.clear(); paintH2R();
+  try { H2R.rows = (await api('hitung2_rinci', { tim }, 120000)).rows; H2R.sibuk = ''; } catch (e) { H2R.sibuk = 'Gagal memuat: ' + e.message; }
+  paintH2R(); const el = $('#h2r'); if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function paintH2R() {
+  const el = $('#h2r'); if (!el) return;
+  if (!H2R.tim || !rkSambung()) { el.innerHTML = ''; return; }
+  const q = normT(H2R.q), list = H2R.rows.filter(r => !q || (r.bin + ' ' + r.item).includes(q)), ubah = H2R.ubah.size;
+  const cari = document.activeElement && document.activeElement.id === 'h2r-q';
+  const nilai = r => { const k = h2Kunci(r); return H2R.ubah.has(k) ? H2R.ubah.get(k).fisik : r.h2; };
+  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Hitungan 2 milik TIM ${H2R.tim}</h3><span class="sub">Koreksi admin dicatat di tab KOREKSI</span><div class="r"><button type="button" class="btn pri" data-h2r="simpan" ${ubah ? '' : 'disabled'}>Simpan koreksi${ubah ? ` (${ubah})` : ''}</button> <button type="button" class="btn" data-h2r="tutup">Tutup</button></div></div>
+    <div class="card-b"><input id="h2r-q" class="flt" type="search" placeholder="Cari BIN atau ITEM…" value="${esc(H2R.q)}" autocomplete="off">${H2R.sibuk ? `<div class="hint">${esc(H2R.sibuk)}</div>` : ''}</div>
+    <div class="scroll"><table class="tbl" style="min-width:640px"><thead><tr><th>BIN</th><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2R.limit).map(r => `<tr><td>${esc(r.bin)}</td><td>${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}</td><td class="num">${fmt(r.sis)}</td><td class="num">${r.h1 == null ? '–' : fmt(r.h1)}</td><td class="num"><input class="flt h2r" data-k="${esc(h2Kunci(r))}" inputmode="numeric" autocomplete="off" aria-label="Koreksi ${esc(r.item)}" value="${nilai(r) == null ? '' : nilai(r)}" style="width:90px;text-align:right"></td></tr>`).join('')}</tbody></table></div>${list.length > H2R.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2R.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2r="lagi">Tampilkan lagi</button></div>` : ''}</div>`;
+  if (cari) { const i = $('#h2r-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+on('input', '#h2r-q', t => { H2R.q = t.value; H2R.limit = 200; paintH2R(); });
+on('input', '.h2r', inp => {
+  const r = H2R.rows.find(x => h2Kunci(x) === inp.dataset.k); if (!r) return;
+  const v = inp.value.trim(), salah = v !== '' && !/^\d+$/.test(v), fisik = v === '' ? null : +v;
+  inp.classList.toggle('bad', salah);
+  if (salah || fisik === r.h2) H2R.ubah.delete(inp.dataset.k); else H2R.ubah.set(inp.dataset.k, { bin: r.bin, item: r.item, temuan: r.temuan, n: r.n, fisik });
+  const b = $('[data-h2r="simpan"]'); b.disabled = !H2R.ubah.size; b.textContent = 'Simpan koreksi' + (H2R.ubah.size ? ` (${H2R.ubah.size})` : '');
+});
+on('click', '[data-h2r]', async b => {
+  const aksi = b.dataset.h2r;
+  if (aksi === 'lagi') { H2R.limit += 200; return paintH2R(); }
+  if (aksi === 'tutup') { H2R.tim = 0; H2R.ubah.clear(); return paintH2R(); }
+  b.disabled = true;
+  try {
+    const j = await api('koreksi2', { tim: H2R.tim, rows: [...H2R.ubah.values()], nama: 'ADMIN' }, 120000);
+    toast(`${fmt(j.updated)} angka hitungan 2 dikoreksi`);
+    await muatH2R(H2R.tim); muatH2A(); muatRekap();
+  } catch (e) { toast(e.message, 'err'); b.disabled = false; }
+});
+on('click', '[data-h2a]', async b => {
+  const aksi = b.dataset.h2a, tim = +b.dataset.tim;
+  if (aksi === 'muat') return muatH2A();
+  if (aksi === 'lihat') return muatH2R(tim);
+  const dua = aksi === 'buka2';
+  if (!(await confirmBox({ title: `Buka kunci hitungan ${dua ? 2 : 1} TIM ${tim}?`, msg: dua ? `Tim penghitung bisa mengubah lagi hasil hitungan 2 TIM ${tim}, lalu harus submit ulang.` : `TIM ${tim} bisa mengubah hitungan 1 lagi, lalu harus submit ulang. Untuk sekadar membetulkan angka, tidak perlu dibuka: admin bisa langsung mengubahnya.`, okText: 'Buka kunci' }))) return;
+  try { S.kunci[tim] = (await api('buka_kunci', { tim, hitungan: dua ? 2 : 1, nama: 'ADMIN' }, 120000)).kunci; touch(true); toast(`Kunci hitungan ${dua ? 2 : 1} TIM ${tim} dibuka`); } catch (e) { toast(e.message, 'err'); }
+  H2A.sibuk = false; muatH2A();
+});
+async function aturH2(isi, pesan) {
+  try { H2A.data = (await api('pasangan', isi, 120000)).tims; toast(pesan); } catch (e) { toast(e.message, 'err'); }
+  paintH2A();
+}
+on('change', '[data-pasang]', t => aturH2({ pasangan: { [t.dataset.pasang]: +t.value } }, 'Tim penghitung disimpan'));
+on('change', '[data-pic2]', t => aturH2({ pic: { [t.dataset.pic2]: t.value.trim() } }, 'PIC hitungan 2 disimpan'));
+
 /* ---------- 3. ITEM TEMUAN (bagian tersendiri: BIN · ITEM · CATEGORY · QTY FISIK) ---------- */
 function knownLists() {
   const tim = S.session.tim, bins = new Set(), items = new Map(), cats = new Set();
@@ -899,7 +1135,7 @@ function attachSuggest(inp, options, { grid = false, onPick } = {}) {
   list.addEventListener('click', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
 }
 function tmRowHTML(r) {
-  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${manualRow(r) ? fisCell(r).replace('class="q"', 'class="q" readonly title="Diketik di Sheet: diubah admin lewat tombol Ubah"') : fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${hhmm(r.ts)}</td><td class="c-act">${manualRow(r) && !isAdmin() ? '' : '<button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button>'}</td></tr>`;
+  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${manualRow(r) ? fisCell(r).replace('class="q"', 'class="q" readonly title="Diketik di Sheet: diubah admin lewat tombol Ubah"') : fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${hhmm(r.ts)}</td><td class="c-act">${dikunci(r.tim) || (manualRow(r) && !isAdmin()) ? '' : '<button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button>'}</td></tr>`;
 }
 function renderTmList() {
   const box = $('#tm-list'); if (!box) return;
@@ -1000,7 +1236,7 @@ function vTemuan() {
   const tim = S.session.tim, k = knownLists();
   view.innerHTML = `${headHTML()}
   <div class="muted lead">Barang yang ada di rak tetapi <b>tidak ada</b> di Daftar Hitung. Tercatat dengan status <b>${ST_TMN}</b>.</div>
-  <div class="card"><div class="card-b">
+  <div class="card" ${dikunci(tim) ? 'hidden' : ''}><div class="card-b">
     <form class="tf" id="tf" novalidate autocomplete="off" onsubmit="return false">
       <label class="fld"><span>BIN *</span><input name="bin" class="mono" autocomplete="off" autocapitalize="characters" enterkeyhint="next" placeholder="mis. A1.1" value="${esc(UI.lastBin)}"></label>
       ${pickerHTML()}
@@ -1025,6 +1261,7 @@ on('keydown', '#tf input', (t, e) => {
 on('click', '#tf-add', () => addTemuan());
 async function addTemuan() {
   const tim = S.session.tim, err = $('#tf-err'); err.textContent = '';
+  if (dikunci(tim)) return false;
   const bin = normT(tfEl('bin').value), item = normT(tfEl('item').value), cat = normT(tfEl('cat').value), ev = evalExpr(tfEl('qty').value);
   const bad = (msg, n) => { err.textContent = msg; tfEl(n).focus(); return false; };
   if (!bin) return bad('BIN wajib diisi', 'bin');
@@ -1112,6 +1349,7 @@ function vRekap() {
   <div class="kpi"><div class="l">Item temuan</div><div class="v">${fmt(tot.tmn)}</div><div class="s">${fmt(tot.tmnQty)} pcs</div></div></div>
   <div class="card"><div class="card-h"><h3>Per Tim</h3><div class="r"><label class="kp"><input type="checkbox" id="rk-only" ${UI.onlyFilled ? 'checked' : ''}> Hanya baris terisi</label><button class="btn" data-rk="copy" ${tunggu}>Salin semua Tim</button><button class="btn pri" data-rk="csv" ${tunggu}>Unduh CSV semua Tim</button></div></div>
   <div class="scroll"><table class="tbl" style="min-width:820px"><thead><tr><th>TIM</th><th>Petugas</th><th class="num">Baris</th><th class="num">Terisi</th><th>Progress</th><th class="num">Σ QTY FISIK</th><th class="num">Item temuan</th><th class="num">QTY temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>`;
+  view.insertAdjacentHTML('beforeend', '<div id="h2a"></div><div id="h2r"></div>'); paintH2A(); paintH2R();
 }
 on('change', '#rk-only', t => { UI.onlyFilled = t.checked; });
 on('click', '[data-rkr]', () => muatRekap());
@@ -1863,7 +2101,7 @@ function susunRekap(datasets, stok) {
     let x = peta.get(n); if (!x) peta.set(n, x = kosong(n));
     if (!x.cat && r.cat) x.cat = normT(r.cat);
     if (!r.temuan) { x.baris++; x.bin += r.sis || 0; if (r.fisik != null) x.terisi++; }
-    if (r.fisik != null) { x.input += r.fisik; x.ada = true; }
+    if (akhir(r) != null) { x.input += akhir(r); x.ada = true; }
   }
   if (pakaiStok) for (const n of stok.keys()) if (!peta.has(n)) peta.set(n, { ...kosong(n), luar: true });    // tidak ada di BIN mana pun
   const urut = (a, b) => a.item.localeCompare(b.item);
@@ -2075,7 +2313,7 @@ const STALE = /DATASET_DIGANTI/;
 const sheetRows = tim => S.rows.some(r => r.tim === tim && (r.sr || r.sent || r.sf !== undefined));
 function dropTim(tim, lost) {
   if (lost) lost.push(...S.rows.filter(r => r.tim === tim && r.dirty && r.fisik != null && !manualRow(r)));
-  S.rows = S.rows.filter(r => r.tim !== tim); S.tomb = S.tomb.filter(x => x.tim !== tim); delete S.ver[tim]; touch(true);
+  S.rows = S.rows.filter(r => r.tim !== tim); S.tomb = S.tomb.filter(x => x.tim !== tim); delete S.ver[tim]; delete S.kunci[tim]; touch(true);
 }
 function staleNotice(tims, lost) {
   openModal({
@@ -2103,7 +2341,9 @@ async function sambung() {
     if (syState !== 'fail' && hasSession()) await runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
     queueAuto(100);                                                          // kirim isian yang tertinggal dari sesi lalu
   }
-  if (ROUTE === 'rekap') { rerender(); muatRekap(); }                        // Rekap dibuka sebelum sambungan siap
+  if (ROUTE === 'rekap') { rerender(); muatRekap(); muatH2A(); }              // Rekap dibuka sebelum sambungan siap
+  else if (ROUTE === 'hitung2') { rerender(); muatH2(); }
+  else if (ROUTE === 'hitung' || ROUTE === 'temuan') redraw(true);
   else if (ROUTE === 'dataset') rerender();                                  // begitu juga Dataset
 }
 async function checkLink() {
@@ -2111,7 +2351,7 @@ async function checkLink() {
     const p = await api('ping', {}, 40000);
     const salah = !p.configured ? 'TOKEN di Apps Script belum diisi.' : !p.tokenOk ? 'Token tidak cocok: APPS_SCRIPT_TOKEN di Vercel berbeda dengan CFG.TOKEN di Apps Script.' : '';
     if (salah) throw new Error(salah);
-    scriptOld = !(parseFloat(p.version) >= 1.3);
+    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6;
     syState = 'idle'; syErr = ''; return '';
   } catch (e) { syState = 'fail'; syErr = e.message; return e.message; }
 }
@@ -2147,6 +2387,7 @@ function paintSync() {
   else if (!ready) [st, text] = proxyPending ? ['busy', 'Menyambung…'] : ['off', 'Belum tersambung ke Sheet'];
   else if (syState === 'fail') [st, text] = ['fail', p.total ? `${fmt(p.total)} belum terkirim` : 'Sheet tidak terjangkau'];
   else if (p.total) [st, text] = ['busy', 'Mengirim ke Sheet…'];
+  else if (h2Tertunda()) [st, text] = H2.gagal || !h2BisaKirim() ? ['warn', `${fmt(h2Tertunda())} hitungan 2 belum terkirim`] : ['busy', 'Mengirim ke Sheet…'];
   else if (syBusy) [st, text] = ['busy', 'Memuat dari Sheet…'];
   else if (p.err) [st, text] = ['warn', `${fmt(p.err)} ditolak Sheet`];
   else [st, text] = ['ok', 'Tersimpan di Sheet'];
@@ -2212,7 +2453,7 @@ function applyPush(tim, items, hapus, res, sum) {
 async function doPush(force) {
   const tims = new Set(S.tomb.map(x => x.tim));
   if (force) { if (S.session.tim) tims.add(S.session.tim); } else for (const r of S.rows) if (needsSend(r)) tims.add(r.tim);
-  const sum = { updated: 0, cleared: 0, appended: 0, changed: 0, deleted: 0, bad: 0, conflictCount: 0, conflicts: [], warn: '', reset: [], lost: [] };
+  const sum = { updated: 0, cleared: 0, appended: 0, changed: 0, deleted: 0, bad: 0, conflictCount: 0, conflicts: [], warn: '', reset: [], lost: [], kunci: [] };
   for (const tim of [...tims].sort((a, b) => a - b)) {
     const c = collect(tim, force); if (!c.items.length && !c.hapus.length) continue;
     let retried = false;
@@ -2222,6 +2463,7 @@ async function doPush(force) {
       let res;
       try { res = await api('submit', { tim, ver: S.ver[tim] || '', nama: S.session.nama || 'APP', rows: part.filter(x => x.k === 'r').map(x => x.p), temuan: part.filter(x => x.k === 't').map(x => x.p), hapus }, 120000); }
       catch (e) {
+        if (/^TERKUNCI/.test(e.message)) { sum.kunci.push(tim); break; }     // tarik dulu: kuncinya terbaca, isian tertunda diberitahukan
         if (!STALE.test(e.message)) throw e;
         if (!sheetRows(tim) && !retried) { retried = true; await doPull([tim]); at -= SY_BATCH; continue; }   // belum pernah menarik: ambil versinya, lalu kirim
         dropTim(tim, sum.lost); sum.reset.push(tim); break;
@@ -2249,7 +2491,7 @@ function mergeTim(tim, remote, sum) {
     const bin = normT(x.bin), item = normT(x.item), cat = normT(x.cat), key = bin + '|' + item;
     let o = bySr.get(x.r); if (o && (used.has(o) || kd(o) !== key)) o = null;
     if (!o) o = (q.get(key) || []).find(z => !used.has(z));
-    if (!o) { o = { id: uid(), tim, bin, item, cat, sis: x.sis, fisik: x.fisik, fx: '', status: ST_EX, temuan: false, nama: x.nama, ts: x.ts, sf: x.fisik }; sum.added++; }
+    if (!o) { o = { id: uid(), tim, bin, item, cat, sis: x.sis, fisik: x.fisik, h2: x.h2, fx: '', status: ST_EX, temuan: false, nama: x.nama, ts: x.ts, sf: x.fisik }; sum.added++; }
     else {
       used.add(o); o.sis = x.sis; if (cat) o.cat = cat;
       // isian yang belum terkirim tidak ditimpa; "sf" lama dipertahankan agar bentroknya tetap dilaporkan saat dikirim
@@ -2258,7 +2500,7 @@ function mergeTim(tim, remote, sum) {
         o.fisik = x.fisik; o.nama = x.fisik == null ? '' : x.nama; o.ts = x.fisik == null ? '' : x.ts; o.dirty = 0; o.sf = x.fisik;
       }
     }
-    o.sr = x.r; delete o.syncErr; data.push(o);
+    o.sr = x.r; o.h2 = x.h2; delete o.syncErr; data.push(o);
   }
   for (const r of localData) if (!used.has(r)) {             // ada di perangkat, tidak ada di sheet
     if (r.fisik != null) { delete r.sr; delete r.sf; markDirty(r); r.syncErr = `tidak ada di tab TIM ${tim} di Sheet`; data.push(r); sum.orphan++; } else sum.dropped++;
@@ -2272,7 +2514,7 @@ function mergeTim(tim, remote, sum) {
     let o = byId.get(id);
     if (!o) { o = { id, tim, bin, item, cat, sis: 0, fisik: x.fisik, fx: '', status: ST_TMN, temuan: true, nama: x.nama, ts: x.ts, sf: x.fisik }; sum.tmNew++; }
     else if (!o.dirty) { if (o.fisik !== x.fisik) { o.fx = ''; sum.upd++; } Object.assign(o, { bin, item, cat, fisik: x.fisik, nama: x.nama, ts: x.ts, sf: x.fisik }); }
-    o.sent = true; o.sr = x.r; tm.push(o);
+    o.sent = true; o.sr = x.r; o.h2 = x.h2; tm.push(o);
   }
   for (const o of localTm) if (!seen.has(o.id)) {
     if (manualRow(o)) continue;
@@ -2292,7 +2534,7 @@ function ambilBersama(tims) {
   return hasil;
 }
 async function doPull(tims) {
-  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, resend: 0, empty: [], skip: [], reset: [], lost: [] };
+  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, resend: 0, empty: [], skip: [], reset: [], lost: [], ditolak: [] };
   const muatan = all ? ambilBersama(tims) : null;
   for (const tim of tims) {
     syMsg = `Mengambil dataset TIM ${tim}…`; paintSync();
@@ -2305,6 +2547,8 @@ async function doPull(tims) {
     const ver = res.ver || '';
     if (ver && ver !== (S.ver[tim] || '') && sheetRows(tim)) { dropTim(tim, sum.lost); sum.reset.push(tim); }
     if (ver) { S.ver[tim] = ver; touch(); }
+    if (res.kunci) S.kunci[tim] = res.kunci; else delete S.kunci[tim];
+    if (dikunci(tim)) buangTertunda(tim, sum.ditolak);
     if (!res.rows.length) { sum.empty.push(tim); continue; }
     if (S.demo) {
       if (!(await confirmBox({ title: 'Ganti data contoh?', msg: 'Data contoh akan dihapus dan diganti dengan dataset dari Google Sheet.', okText: 'Lanjut tarik' }))) { const e = new Error('Dibatalkan'); e.cancel = true; throw e; }
@@ -2314,6 +2558,7 @@ async function doPull(tims) {
   }
   if (sum.done && !S.petugas.length) await loadPetugas();
   if (all) rkInfo = { at: Date.now(), skip: sum.skip };
+  if (sum.ditolak.length) kunciNotice(sum.ditolak);
   const t = [];
   if (sum.added) t.push(`${fmt(sum.added)} baris baru`);
   if (sum.upd) t.push(`${fmt(sum.upd)} isian diperbarui`);
@@ -2339,6 +2584,7 @@ async function runSync(kind, { silent = false, keep = false, quiet = false } = {
     if (kind === 'sync' || kind === 'push' || kind === 'force' || kind === 'retry') {
       const s = await doPush(kind === 'force'); parts.push(s.text); bad = s.bad; conflictCount = s.conflictCount; conflicts = s.conflicts; warn = s.warn;
       if (s.reset.length) { reset.push(...s.reset); lost.push(...s.lost); await doPull(s.reset); pulled = true; }
+      if (s.kunci.length) { await doPull(s.kunci); pulled = true; }
     }
     if (kind === 'sync' || kind === 'pull' || kind === 'pullall') {
       const tims = kind === 'pullall' ? Array.from({ length: TIM_MAX }, (_, i) => i + 1) : S.session.tim ? [S.session.tim] : [];
@@ -2432,7 +2678,7 @@ async function testConn() {
     const have = st.tims.filter(t => t.exists), miss = st.tims.filter(t => !t.exists);
     let html = `<b>Tersambung ✓</b> (script v${esc(p.version)}). Tab ditemukan: ${have.length ? have.map(t => `TIM ${t.tim} (${t.error ? 'perlu diperiksa' : fmt(t.rows) + ' baris'})`).join(', ') : 'belum ada'}.`;
     if (miss.length) html += ` Belum ada: ${miss.map(t => 'TIM ' + t.tim).join(', ')}. Jalankan fungsi <span class="mono">setup</span> di Apps Script bila diperlukan.`;
-    scriptOld = !(parseFloat(p.version) >= 1.3);
+    scriptOld = !(parseFloat(p.version) >= 1.3); scriptH2 = parseFloat(p.version) >= 1.6;
     if (scriptOld) html += ' <b>' + OLD_SCRIPT + '</b>';
     say(html, 'ok'); syState = 'idle'; syErr = '';
     try { const pt = await api('petugas', {}, 30000); if (pt.petugas.length) { setPetugas(pt); say(html + ` Daftar petugas diambil (${fmt(pt.petugas.length)} nama).`, 'ok'); } } catch (e) { }
@@ -2492,8 +2738,8 @@ document.addEventListener('click', async e => {
 });
 on('click', '[data-sy-run]', b => { if (!syReady()) return openSync(); runSync(b.dataset.syRun); });
 $('#sync').addEventListener('click', openSync);
-setInterval(autoPush, 15000);   // percobaan ulang bila kiriman sebelumnya gagal
-window.addEventListener('online', () => queueAuto(200));
+setInterval(() => { autoPush(); kirimH2(); }, 15000);   // percobaan ulang bila kiriman sebelumnya gagal
+window.addEventListener('online', () => { queueAuto(200); kirimH2(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { if (saveT) saveNow(); autoPush(); }   // pindah aplikasi / kunci layar: kirim sekarang
   else if (perluMasuk()) return;

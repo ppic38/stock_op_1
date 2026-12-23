@@ -9,9 +9,9 @@
 
 const zlib = require('zlib'), crypto = require('crypto');
 
-const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan'];
-// ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM
-const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan'];
+const ACTIONS = ['ping', 'dataset', 'status', 'petugas', 'submit', 'baris', 'import', 'kosongkan', 'petugas_tambah', 'master', 'master_simpan', 'stok', 'stok_simpan', 'kunci', 'buka_kunci', 'pasangan', 'hitung2', 'hitung2_status', 'hitung2_simpan', 'hitung2_kunci', 'hitung2_rinci', 'koreksi2'];
+// ubah daftar, upload, hapus dataset, Master Item, QTY SISTEM, buka kunci dan pasangan hitungan kedua
+const KHUSUS_ADMIN = ['baris', 'import', 'kosongkan', 'master', 'master_simpan', 'stok', 'stok_simpan', 'buka_kunci', 'pasangan', 'hitung2_status', 'hitung2_rinci', 'koreksi2'];
 const AKUN = { admin: 'SANDI_ADMIN', pengisi: 'SANDI_PENGISI' };
 const SESI_HARI = 14;
 
@@ -85,14 +85,15 @@ module.exports = async (req, res) => {
   if (!ACTIONS.includes(body.action)) return fail('Aksi tidak dikenal.');
 
   try {
-    const kirim = Object.assign({}, body, { token }); delete kirim.sesi;
+    // hanya penghubung yang menentukan siapa admin (boleh mengoreksi yang terkunci); butuh login aktif
+    const kirim = Object.assign({}, body, { token, admin: login && peran === 'admin' }); delete kirim.sesi;
     const r = await fetch(url, { method: 'POST', body: JSON.stringify(kirim), redirect: 'follow' });
     const text = await r.text();
     let j;
     try { j = JSON.parse(text); }
     catch (e) { return fail('Script di Google error atau aksesnya belum "Siapa saja". Cek Apps Script (sering karena token tanpa tanda kutip), lalu deploy Versi baru.'); }
     // hitung buta: akun pengisi tidak menerima QTY SISTEM
-    if (peran !== 'admin' && body.action === 'dataset' && j && Array.isArray(j.rows)) for (const x of j.rows) delete x.sis;
+    if (peran !== 'admin' && body.action === 'dataset' && j && Array.isArray(j.rows)) for (const x of j.rows) { delete x.sis; delete x.h2; }
     return res.status(200).json(j);
   } catch (e) {
     return fail('Server tidak bisa menghubungi Google. Cek APPS_SCRIPT_URL di Vercel, lalu coba lagi.');

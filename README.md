@@ -58,6 +58,16 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
 - **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, bisa diunduh sebagai Excel.
 
+## Hitungan kedua (versi 1.6)
+
+1. Selesai menghitung, penginput menekan **Submit & kunci hitungan 1**. Angka Tim itu tidak bisa diubah lagi oleh tim.
+2. Baris yang QTY FISIK-nya beda dengan QTY SISTEM di BIN itu (kosong dianggap 0), termasuk item temuan, disalin ke tab `HITUNGAN 2` dan muncul di menu **Hitungan 2** Tim penghitung ulang (bawaan TIM 1↔2, 3↔4, dst.). Angka sistem dan hitungan 1 tidak ditampilkan.
+3. Semua baris diisi (0 bila barangnya tidak ada), lalu **Submit & kunci hitungan 2**.
+4. Tab TIM tetap berisi hitungan 1. Angka akhir (rekap dan tab PIC) = `HITUNG 2` bila ada, selain itu QTY FISIK. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal.
+5. Admin, menu **Rekap**: status tiap Tim, Tim penghitung ulang, **PIC hitungan 2**, **Lihat** untuk mengoreksi hitungan 2, dan **Buka kunci**. Admin juga bisa membuka Tim dan langsung mengoreksi hitungan 1. Perubahan admin sesudah dikunci dicatat di tab `KOREKSI`; status kunci di tab `KUNCI HITUNG`.
+
+Koreksi admin hanya berlaku bila login diaktifkan di Vercel.
+
 ## Pasang penghubung (sekali)
 
 1. Buka Google Sheet, lalu **Ekstensi > Apps Script**.

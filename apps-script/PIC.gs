@@ -10,6 +10,8 @@
  Inventory Summary; isian tab TIM dicocokkan lewat nama item.
  Sebelum ada tab QTY SISTEM, daftar dan QTY SISTEM diambil dari tab TIM.
  Yang ditulis angka biasa (tanpa rumus), diperbarui otomatis tiap 1 menit.
+ QTY FISIK yang dipakai = HITUNG 2 di tab HITUNGAN 2 bila barisnya sudah
+ dihitung ulang, selain itu QTY FISIK di tab TIM.
 
  CARA PASANG (sekali saja). File ini DITAMBAHKAN, Code.gs tidak diubah.
  ---------------------------------------------------------------------
@@ -27,6 +29,7 @@
 var PIC_TAB = 'PIC';
 var PIC_TIM = 10;
 var PIC_STOK = 'QTY SISTEM';
+var PIC_ULANG = 'HITUNGAN 2';
 
 function pasangPIC() {
   picHapusPemicu_();
@@ -108,8 +111,26 @@ function picStok_(buku) {
   return ada ? peta : null;
 }
 
+// hasil hitung ulang per Tim + BIN + ITEM + temuan + angka hitungan 1 yang diulang
+function picUlang_(buku) {
+  var semua = buku.getSheets(), sh = null, peta = {};
+  for (var i = 0; i < semua.length; i++) if (picRapi_(semua[i].getName()) === PIC_ULANG) sh = semua[i];
+  if (!sh || sh.getLastRow() < 2) return peta;
+  var data = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues();
+  for (var r = 0; r < data.length; r++) {
+    var dua = picAngka_(data[r][6]);
+    if (dua === null) continue;
+    var k = picKunciUlang_(parseInt(String(data[r][0]).replace(/\D/g, ''), 10), data[r][1], data[r][2], data[r][8], picAngka_(data[r][5]));
+    (peta[k] = peta[k] || []).push(dua);
+  }
+  return peta;
+}
+function picKunciUlang_(tim, bin, item, status, satu) {
+  return tim + '|' + picRapi_(bin) + '|' + picRapi_(item) + '|' + (/TEMUAN/.test(picRapi_(status)) ? 'T' : '') + '|' + satu;
+}
+
 function picHitung_(buku) {
-  var peta = {}, daftar = [], lembar = buku.getSheets(), stok = picStok_(buku);
+  var peta = {}, daftar = [], lembar = buku.getSheets(), stok = picStok_(buku), ulang = picUlang_(buku);
   for (var t = 1; t <= PIC_TIM; t++) {
     var sh = null;
     for (var s = 0; s < lembar.length; s++) if (picRapi_(lembar[s].getName()).replace(/ /g, '') === 'TIM' + t) { sh = lembar[s]; break; }
@@ -118,6 +139,7 @@ function picHitung_(buku) {
     var judul = data[0].map(picRapi_);
     var kItem = picKolom_(judul, ['ITEM', 'SKU', 'NAMA ITEM']), kKat = picKolom_(judul, ['CATEGORY', 'KATEGORI']);
     var kSis = picKolom_(judul, ['QTY SISTEM', 'QTY SYSTEM', 'SISTEM']), kFisik = picKolom_(judul, ['QTY FISIK', 'FISIK']);
+    var kBin = picKolom_(judul, ['BIN', 'LOKASI', 'LOC']), kStatus = picKolom_(judul, ['STATUS']);
     if (kItem < 0 || kFisik < 0) throw new Error('Tab "' + sh.getName() + '": kolom ITEM / QTY FISIK tidak ada di baris 1.');
     for (var r = 1; r < data.length; r++) {
       var nama = String(data[r][kItem]).replace(/\s+/g, ' ').trim();
@@ -127,6 +149,8 @@ function picHitung_(buku) {
       if (!x.kat && kKat >= 0) x.kat = String(data[r][kKat]).trim();
       x.sis += (kSis >= 0 && picAngka_(data[r][kSis])) || 0;
       var f = picAngka_(data[r][kFisik]);
+      var q = ulang[picKunciUlang_(t, kBin >= 0 ? data[r][kBin] : '', nama, kStatus >= 0 ? data[r][kStatus] : '', f)];
+      if (q && q.length) f = q.shift();
       if (f !== null) x.fisik[t - 1] = (x.fisik[t - 1] || 0) + f;
     }
   }
