@@ -2899,8 +2899,9 @@ function mergeTim(tim, remote, sum) {
   }
   for (const o of localTm) if (!seen.has(o.id)) {
     if (manualRow(o)) continue;
-    if (o.sent && !o.dirty) { o.sent = false; markDirty(o); sum.resend++; }   // hilang dari sheet: kirim ulang, jangan hilang
-    tm.push(o);
+    // sudah pernah tersimpan lalu tidak ada lagi: dihapus di Sheet atau di perangkat lain, jangan dikirim ulang
+    if (o.sent && !o.dirty) { sum.gone++; continue; }
+    tm.push(o);                                               // belum terkirim atau baru diubah di sini: tetap dikirim
   }
   S.rows = ordered([...S.rows.filter(r => r.tim !== tim), ...data, ...tm]);
 }
@@ -2915,7 +2916,7 @@ function ambilBersama(tims) {
   return hasil;
 }
 async function doPull(tims) {
-  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, resend: 0, empty: [], skip: [], reset: [], lost: [], ditolak: [] };
+  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, gone: 0, empty: [], skip: [], reset: [], lost: [], ditolak: [] };
   const muatan = all ? ambilBersama(tims) : null;
   for (const tim of tims) {
     syMsg = `Mengambil dataset TIM ${tim}…`; paintSync();
@@ -2947,7 +2948,7 @@ async function doPull(tims) {
   if (sum.tmNew) t.push(`${fmt(sum.tmNew)} temuan baru`);
   if (sum.dropped) t.push(`${fmt(sum.dropped)} baris kosong dibuang (tidak ada di Sheet)`);
   if (sum.orphan) t.push(`${fmt(sum.orphan)} baris terisi tidak ada di Sheet`);
-  if (sum.resend) t.push(`${fmt(sum.resend)} temuan hilang dari Sheet, ditandai kirim ulang`);
+  if (sum.gone) t.push(`${fmt(sum.gone)} temuan sudah dihapus di Sheet, ikut dibuang`);
   if (sum.empty.length) t.push(`tab kosong: TIM ${sum.empty.join(', ')}`);
   if (sum.skip.length) t.push(`tab belum ada/rusak: TIM ${sum.skip.join(', ')}`);
   sum.text = (all ? `Ditarik ${sum.done} Tim` : `Ditarik TIM ${tims[0]}`) + (t.length ? ': ' + t.join(', ') : sum.done ? ': sudah sama' : '');
