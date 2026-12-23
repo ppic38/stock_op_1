@@ -2,11 +2,13 @@
 =====================================================================
  GRAND SO 2026 - TAB PIC OTOMATIS
 =====================================================================
- Mengisi tab PIC dari tab TIM 1 ... TIM 10: satu baris per ITEM (unik),
- total QTY SISTEM, total QTY FISIK, SELISIH, dan QTY FISIK tiap Tim.
- QTY SISTEM TOTAL diambil dari tab QTY SISTEM (Ending dari Inventory Summary
- yang diupload lewat aplikasi). Item yang tidak ada di file itu = 0.
- Sebelum ada tab itu, dijumlah dari QTY SISTEM di tab TIM.
+ Mengisi tab PIC: satu baris per ITEM (unik), total QTY SISTEM, total QTY
+ FISIK, SELISIH, dan QTY FISIK tiap Tim.
+ Daftar item = semua nama di tab QTY SISTEM (Inventory Summary yang diupload
+ lewat aplikasi), ditambah nama di tab TIM 1 ... TIM 10 yang tidak ada di
+ file itu (QTY SISTEM 0). Nama, CATEGORY, dan QTY SISTEM (Ending) mengikuti
+ Inventory Summary; isian tab TIM dicocokkan lewat nama item.
+ Sebelum ada tab QTY SISTEM, daftar dan QTY SISTEM diambil dari tab TIM.
  Yang ditulis angka biasa (tanpa rumus), diperbarui otomatis tiap 1 menit.
 
  CARA PASANG (sekali saja). File ini DITAMBAHKAN, Code.gs tidak diubah.
@@ -89,16 +91,18 @@ function picAngka_(v) {
   return /^-?\d+$/.test(s) ? parseInt(s, 10) : null;
 }
 
-// QTY SISTEM per item dari tab QTY SISTEM; null = belum pernah diupload
+// Isi tab QTY SISTEM per nama item; null = belum pernah diupload
 function picStok_(buku) {
   var semua = buku.getSheets(), sh = null;
   for (var i = 0; i < semua.length; i++) if (picRapi_(semua[i].getName()) === PIC_STOK) sh = semua[i];
   if (!sh || sh.getLastRow() < 2) return null;
   var data = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues(), peta = {}, ada = false;
   for (var r = 0; r < data.length; r++) {
-    var nama = picRapi_(data[r][0]);
+    var nama = String(data[r][0]).replace(/\s+/g, ' ').trim();
     if (!nama) continue;
-    peta['~' + nama] = (peta['~' + nama] || 0) + (picAngka_(data[r][2]) || 0);
+    var k = '~' + nama.toUpperCase(), x = peta[k] || (peta[k] = { item: nama, kat: '', qty: 0 });
+    if (!x.kat) x.kat = String(data[r][1]).trim();
+    x.qty += picAngka_(data[r][2]) || 0;
     ada = true;
   }
   return ada ? peta : null;
@@ -126,6 +130,12 @@ function picHitung_(buku) {
       if (f !== null) x.fisik[t - 1] = (x.fisik[t - 1] || 0) + f;
     }
   }
+  // nama dari Inventory Summary: yang belum ada di tab TIM ditambahkan, yang sudah ada mengikuti nama dan CATEGORY-nya
+  if (stok) Object.keys(stok).forEach(function (k) {
+    var s = stok[k], x = peta[k];
+    if (!x) { x = peta[k] = { item: s.item, kat: '', sis: 0, fisik: [] }; daftar.push(x); }
+    x.item = s.item; x.kat = s.kat || x.kat;
+  });
   daftar.sort(function (a, b) { var p = a.item.toUpperCase(), q = b.item.toUpperCase(); return p < q ? -1 : p > q ? 1 : 0; });
   return daftar.map(function (x) {
     var ada = false, total = 0, tim = [];
@@ -133,7 +143,7 @@ function picHitung_(buku) {
       if (x.fisik[i] === undefined) tim.push('');
       else { tim.push(x.fisik[i]); total += x.fisik[i]; ada = true; }
     }
-    var sis = stok ? stok['~' + picRapi_(x.item)] || 0 : x.sis;
+    var s = stok && stok['~' + picRapi_(x.item)], sis = stok ? (s ? s.qty : 0) : x.sis;
     return [x.item, x.kat, sis, ada ? total : '', ada ? total - sis : ''].concat(tim);
   });
 }
@@ -153,6 +163,16 @@ function picTulis_(buku, baris) {
   area.setValues(isi);
   sh.getRange(1, 1, 1, lebar).setFontWeight('bold');
   sh.setFrozenRows(1);
+  picFilter_(sh, baris.length + 1, lebar);
+}
+
+// Filter yang dipasang waktu barisnya masih sedikit diperpanjang, supaya baris baru ikut tersaring.
+function picFilter_(sh, tinggi, lebar) {
+  var f = sh.getFilter && sh.getFilter();
+  if (!f || f.getRange().getLastRow() >= tinggi) return;
+  var kolom = Math.max(lebar, f.getRange().getLastColumn());
+  f.remove();
+  sh.getRange(1, 1, tinggi, kolom).createFilter();
 }
 
 function picHapusPemicu_() {

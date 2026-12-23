@@ -55,7 +55,7 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 
 - **File asli** (sheet dengan kolom `Blok`, `Kategori Bin`, `Bin`, `Item Name`, `Category`, `Saldo`) langsung dibagi ke TIM menurut **Pembagian Blok per Tim** (tab `PEMBAGIAN`).
 - **Master Item** (tab `MASTER ITEM`): ganti nama / kategori yang diterapkan otomatis saat upload. Diisi lewat **Upload perbaikan** di kartu Cocokkan.
-- **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**.
+- **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
 - **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, bisa diunduh sebagai Excel.
 
 ## Pasang penghubung (sekali)

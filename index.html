@@ -1802,8 +1802,8 @@ function paintStok() {
     let banding = '<div class="hint">Membandingkan dengan dataset di Google Sheet…</div>';
     if (b && b.error) banding = `<div class="hint bad">Belum bisa dibandingkan dengan dataset: ${esc(b.error)}</div>`;
     else if (b) {
-      const tanpa = b.items.filter(x => x.tanpaStok);
-      banding = `<div class="sum">${chip('ok', fmt(b.items.length - tanpa.length) + ' item dataset ada di file')}${tanpa.length ? chip('warn', fmt(tanpa.length) + ' item dataset tidak ada di file') : ''}${b.luar.length ? chip('warn', fmt(b.luar.length) + ' item punya stok, tidak ada di dataset') : ''}</div>
+      const punya = b.items.filter(x => !x.luar), tanpa = punya.filter(x => x.tanpaStok);
+      banding = `<div class="sum">${chip('ok', fmt(punya.length - tanpa.length) + ' item dataset ada di file')}${tanpa.length ? chip('warn', fmt(tanpa.length) + ' item dataset tidak ada di file') : ''}${b.luar.length ? chip('warn', fmt(b.luar.length) + ' item punya stok, tidak ada di dataset') : ''}</div>
         ${tanpa.length ? `<div class="hint" style="margin-bottom:6px">QTY SISTEM dianggap 0: ${nama(tanpa)}</div>` : ''}
         ${b.luar.length ? `<div class="hint" style="margin-bottom:6px">Tidak ada di BIN mana pun (${fmt(b.luar.reduce((a, x) => a + x.sis, 0))} pcs): ${nama(b.luar)}</div>` : ''}`;
     }
@@ -1854,22 +1854,24 @@ on('click', '[data-stok]', b => { if (b.dataset.stok === 'kirim') return kirimSt
 
 /* ---------- rekap per item: QTY SISTEM, QTY INPUT, SELISIH ---------- */
 /* datasets: Map(tim → baris); stok: Map(nama → {cat, qty}) atau null (QTY SISTEM dari dataset per BIN) */
+/* daftar item = semua nama di Inventory Summary (tab QTY SISTEM) + nama di dataset yang tidak ada di file itu */
 function susunRekap(datasets, stok) {
   const peta = new Map(), pakaiStok = !!(stok && stok.size);
+  const kosong = item => ({ item, cat: '', bin: 0, input: 0, baris: 0, terisi: 0, ada: false, luar: false });
   for (const list of datasets.values()) for (const r of list) {
     const n = normT(r.item); if (!n) continue;
-    let x = peta.get(n); if (!x) peta.set(n, x = { item: n, cat: '', bin: 0, input: 0, baris: 0, terisi: 0, ada: false });
+    let x = peta.get(n); if (!x) peta.set(n, x = kosong(n));
     if (!x.cat && r.cat) x.cat = normT(r.cat);
     if (!r.temuan) { x.baris++; x.bin += r.sis || 0; if (r.fisik != null) x.terisi++; }
     if (r.fisik != null) { x.input += r.fisik; x.ada = true; }
   }
+  if (pakaiStok) for (const n of stok.keys()) if (!peta.has(n)) peta.set(n, { ...kosong(n), luar: true });    // tidak ada di BIN mana pun
   const urut = (a, b) => a.item.localeCompare(b.item);
   const items = [...peta.values()].map(x => {
     const s = pakaiStok ? stok.get(x.item) : null, sis = pakaiStok ? (s ? s.qty : 0) : x.bin;
-    return { item: x.item, cat: x.cat || (s && s.cat) || '', sis, input: x.ada ? x.input : null, sel: x.ada ? x.input - sis : null, baris: x.baris, terisi: x.terisi, tanpaStok: pakaiStok && !s };
+    return { item: x.item, cat: (s && s.cat) || x.cat, sis, input: x.ada ? x.input : null, sel: x.ada ? x.input - sis : null, baris: x.baris, terisi: x.terisi, luar: x.luar, tanpaStok: pakaiStok && !s };
   }).sort(urut);
-  const luar = pakaiStok ? [...stok].filter(([n, s]) => s.qty && !peta.has(n)).map(([n, s]) => ({ item: n, cat: s.cat, sis: s.qty, input: null, sel: null })).sort(urut) : [];
-  return { items, luar, pakaiStok };
+  return { items, luar: items.filter(x => x.luar && x.sis), pakaiStok };     // luar = berstok tetapi tidak ada di dataset
 }
 let RI = { data: null, jenis: 'semua', q: '', sibuk: '', err: '', at: 0, coba: 0, gen: 0 };
 function basiRekapItem() { RI.gen++; RI.data = null; RI.err = ''; }     // isi Sheet berubah: hitung ulang
@@ -1878,7 +1880,7 @@ function autoRekapItem() {
   if (ROUTE !== 'dataset' || proxyPending || perluMasuk() || dsBusy || RI.sibuk) return;
   if ((!RI.data && !RI.err) || Date.now() - RI.coba > 60000) muatRekapItem();
 }
-const RI_SARING = { semua: () => true, selisih: x => !!x.sel, isi: x => x.input != null, belum: x => x.input == null };
+const RI_SARING = { semua: () => true, selisih: x => !!x.sel, isi: x => x.input != null, belum: x => x.input == null && !x.luar };
 function riDaftar() {
   const k = normT(RI.q), a = RI.jenis === 'luar' ? RI.data.luar : RI.data.items.filter(RI_SARING[RI.jenis]);
   return k ? a.filter(x => (x.item + ' ' + x.cat).includes(k)) : a;
@@ -1894,7 +1896,7 @@ function paintRI() {
   const muat = $('#ri-muat'), unduh = $('#ri-xlsx');
   if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.sibuk ? 'Memuat…' : RI.data ? 'Muat ulang' : RI.err ? 'Coba lagi' : 'Tampilkan'; }
   if (unduh) unduh.disabled = !!RI.sibuk || !RI.data;
-  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Total per item dari semua Tim: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
+  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Semua item Inventory Summary ditambah item dataset: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
   const mencari = document.activeElement && document.activeElement.id === 'ri-q';
   const d = RI.data, jml = k => d.items.filter(RI_SARING[k]).length;
   const total = d.items.reduce((a, x) => a + x.sis, 0), input = d.items.reduce((a, x) => a + (x.input || 0), 0), sel = d.items.reduce((a, x) => a + (x.sel || 0), 0);
@@ -1928,10 +1930,9 @@ async function muatRekapItem() {
 }
 function riExcel() {
   const d = RI.data; if (!d || !d.items.length) return toast('Belum ada data', 'info');
-  const ket = x => [x.input != null && x.terisi < x.baris ? `baru ${x.terisi} dari ${x.baris} baris terisi` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : ''].filter(Boolean).join('; ');
+  const ket = x => [x.input != null && x.terisi < x.baris ? `baru ${x.terisi} dari ${x.baris} baris terisi` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : '', x.luar ? 'tidak ada di dataset' : ''].filter(Boolean).join('; ');
   saveBlob('GRAND-SO-2026-REKAP-ITEM-' + stamp() + '.xlsx', buatXlsx([
-    { name: 'REKAP ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'QTY INPUT', 'SELISIH', 'KETERANGAN'], ...d.items.map(x => [x.item, x.cat, x.sis, x.input ?? '', x.sel ?? '', ket(x)])], widths: [48, 22, 14, 12, 10, 34], input: [], lists: [] },
-    ...(d.luar.length ? [{ name: 'TIDAK ADA DI DATASET', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM'], ...d.luar.map(x => [x.item, x.cat, x.sis])], widths: [48, 22, 14], input: [], lists: [] }] : [])
+    { name: 'REKAP ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'QTY INPUT', 'SELISIH', 'KETERANGAN'], ...d.items.map(x => [x.item, x.cat, x.sis, x.input ?? '', x.sel ?? '', ket(x)])], widths: [48, 22, 14, 12, 10, 34], input: [], lists: [] }
   ]));
   toast(fmt(d.items.length) + ' item diexport');
 }
