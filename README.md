@@ -70,8 +70,12 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 |---|---|
 | `APPS_SCRIPT_URL` | URL web app Apps Script (berakhiran /exec) |
 | `APPS_SCRIPT_TOKEN` | sama dengan CFG.TOKEN di Apps Script |
+| `SANDI_ADMIN` | kata sandi akun admin (menu Rekap dan Dataset) |
+| `SANDI_PENGISI` | kata sandi akun pengisi (menu Hitung dan Item Temuan) |
 
-3. Deploy. Petugas cukup membuka link, lalu memilih Tim dan Nama.
+3. Deploy. Setiap mengubah variabel di atas, **Redeploy**.
+
+Login aktif bila `SANDI_ADMIN` atau `SANDI_PENGISI` diisi; pakai minimal 8 karakter dan bedakan keduanya. Sesi berlaku 14 hari dan putus bila kata sandi diganti.
 
 Paket Hobby Vercel hanya untuk pemakaian pribadi / non-komersial.
 
@@ -81,6 +85,6 @@ Buka `index.html`, ketuk **Belum tersambung ke Sheet** di bagian atas, isi URL w
 
 ## Keamanan
 
-**Aplikasi di Vercel tidak memakai PIN:** siapa pun yang tahu alamatnya bisa melihat, mengubah, dan menghapus data SO. Bagikan alamatnya hanya ke tim. Perubahan baris dicatat di tab `LOG_APP`, dan Google Sheets menyimpan riwayat versi untuk memulihkan.
+**Tanpa `SANDI_ADMIN` / `SANDI_PENGISI`, aplikasi terbuka:** siapa pun yang tahu alamatnya bisa melihat, mengubah, dan menghapus data SO. Dengan login aktif, server menolak permintaan tanpa sesi, hanya admin yang bisa upload/hapus dataset, dan akun pengisi tidak menerima QTY SISTEM. Bagikan alamatnya hanya ke tim. Perubahan baris dicatat di tab `LOG_APP`, dan Google Sheets menyimpan riwayat versi untuk memulihkan.
 
 Repo ini publik. **Jangan** commit token, URL web app, data stok, atau nama petugas.
