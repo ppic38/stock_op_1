@@ -1422,7 +1422,7 @@ async function sheetJob(fn) {
   try { await fn(touched); }
   catch (e) {
     openModal({ title: 'Belum selesai', size: 'sm', body: `<p style="margin-top:0">${esc(/Aksi tidak dikenal/.test(e.message) ? OLD_SCRIPT : e.message)}</p>${touched.length ? `<p class="hint">TIM ${touched.join(', ')} sudah sempat berubah. Periksa tabel dataset, lalu ulangi.</p>` : ''}`, foot: '<button class="btn pri" data-close>Tutup</button>' });
-  } finally { syBusy = false; dsBusy = ''; syMsg = ''; DSINFO = null; RI.data = null; if (ROUTE === 'dataset') vDataset(); paintSync(); }
+  } finally { syBusy = false; dsBusy = ''; syMsg = ''; DSINFO = null; basiRekapItem(); if (ROUTE === 'dataset') vDataset(); paintSync(); }
   if (hasSession() && touched.includes(S.session.tim)) await runSync('pull', { silent: true, keep: true });
   queueAuto(200);
 }
@@ -1842,10 +1842,10 @@ async function kirimStok() {
   stokSibuk = 'Mengupload QTY SISTEM…'; paintStok();
   try {
     const out = await api('stok_simpan', { file: s.file, nama: S.session.nama || 'ADMIN', rows: [...s.map].map(([n, x]) => [n, x.cat, x.qty]) }, 180000);
-    STOK = { map: s.map, file: s.file, waktu: out.waktu }; stokErr = ''; stokBaru = null; RI.data = null;
+    STOK = { map: s.map, file: s.file, waktu: out.waktu }; stokErr = ''; stokBaru = null; basiRekapItem();
     toast(`QTY SISTEM tersimpan: ${fmt(out.ditulis)} item`);
   } catch (e) { infoBox('Belum tersimpan', esc(pesanBaru(e))); }
-  stokSibuk = ''; paintStok(); paintRI();
+  stokSibuk = ''; paintStok(); paintRI(); autoRekapItem();
 }
 on('change', '#stok-f', t => { const f = t.files[0]; t.value = ''; if (f) bukaStok(f); });
 on('dragover', '#stok-drop', (t, e) => e.preventDefault());
@@ -1871,7 +1871,13 @@ function susunRekap(datasets, stok) {
   const luar = pakaiStok ? [...stok].filter(([n, s]) => s.qty && !peta.has(n)).map(([n, s]) => ({ item: n, cat: s.cat, sis: s.qty, input: null, sel: null })).sort(urut) : [];
   return { items, luar, pakaiStok };
 }
-let RI = { data: null, jenis: 'semua', q: '', sibuk: '', err: '', at: 0 };
+let RI = { data: null, jenis: 'semua', q: '', sibuk: '', err: '', at: 0, coba: 0, gen: 0 };
+function basiRekapItem() { RI.gen++; RI.data = null; RI.err = ''; }     // isi Sheet berubah: hitung ulang
+/* dimuat sendiri begitu halaman Dataset terbuka; hasil yang lebih dari 1 menit diperbarui lagi */
+function autoRekapItem() {
+  if (ROUTE !== 'dataset' || proxyPending || perluMasuk() || dsBusy || RI.sibuk) return;
+  if ((!RI.data && !RI.err) || Date.now() - RI.coba > 60000) muatRekapItem();
+}
 const RI_SARING = { semua: () => true, selisih: x => !!x.sel, isi: x => x.input != null, belum: x => x.input == null };
 function riDaftar() {
   const k = normT(RI.q), a = RI.jenis === 'luar' ? RI.data.luar : RI.data.items.filter(RI_SARING[RI.jenis]);
@@ -1886,34 +1892,39 @@ function riTabel() {
 function paintRI() {
   const el = $('#ri-body'); if (!el) return;
   const muat = $('#ri-muat'), unduh = $('#ri-xlsx');
-  if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.data ? 'Muat ulang' : 'Tampilkan'; }
+  if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.sibuk ? 'Memuat…' : RI.data ? 'Muat ulang' : RI.err ? 'Coba lagi' : 'Tampilkan'; }
   if (unduh) unduh.disabled = !!RI.sibuk || !RI.data;
-  if (RI.sibuk) { el.innerHTML = `<div class="card-b hint">${esc(RI.sibuk)}</div>`; return; }
-  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err ? 'bad' : ''}">${RI.err ? esc(RI.err) : 'Total per item dari semua Tim: QTY SISTEM, QTY yang diinput, dan selisihnya.'}</div>`; return; }
+  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Total per item dari semua Tim: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
+  const mencari = document.activeElement && document.activeElement.id === 'ri-q';
   const d = RI.data, jml = k => d.items.filter(RI_SARING[k]).length;
   const total = d.items.reduce((a, x) => a + x.sis, 0), input = d.items.reduce((a, x) => a + (x.input || 0), 0), sel = d.items.reduce((a, x) => a + (x.sel || 0), 0);
   const tab = (k, label, n) => `<button type="button" data-ri="${k}" class="${RI.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
-  el.innerHTML = `<div class="card-b"><div class="muted">Per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. QTY SISTEM ${d.pakaiStok ? 'dari Inventory Summary (tab QTY SISTEM)' : '<b>masih dijumlah dari dataset per BIN</b> (belum upload QTY SISTEM)'}.</div>
+  el.innerHTML = `<div class="card-b"><div class="muted">Per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. QTY SISTEM ${d.pakaiStok ? 'dari Inventory Summary (tab QTY SISTEM)' : '<b>masih dijumlah dari dataset per BIN</b> (belum upload QTY SISTEM)'}.${RI.sibuk ? ' <b>Memperbarui…</b>' : ''}${RI.err ? ` <span class="hint bad">Gagal memperbarui: ${esc(RI.err)}</span>` : ''}</div>
     <div class="kpis"><div class="kpi"><div class="l">Item</div><div class="v">${fmt(d.items.length)}</div><div class="s">${fmt(jml('isi'))} sudah diinput</div></div><div class="kpi"><div class="l">Qty sistem</div><div class="v">${fmt(total)}</div></div><div class="kpi"><div class="l">Qty input</div><div class="v">${fmt(input)}</div></div><div class="kpi"><div class="l">Selisih</div><div class="v">${tanda(sel)}</div><div class="s">dari item yang sudah diinput</div></div></div>
     <div class="seg ri-seg">${tab('semua', 'Semua', d.items.length)}${tab('selisih', 'Ada selisih', jml('selisih'))}${tab('isi', 'Sudah diinput', jml('isi'))}${tab('belum', 'Belum diinput', jml('belum'))}${d.luar.length ? tab('luar', 'Tidak ada di dataset', d.luar.length) : ''}</div>
     <div class="ck-cari" style="margin-bottom:8px"><input id="ri-q" class="flt" type="search" placeholder="Cari item atau kategori…" value="${esc(RI.q)}" autocomplete="off"></div><div id="ri-tabel"></div></div>`;
   riTabel();
+  if (mencari) { const q = $('#ri-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 async function muatRekapItem() {
   if (RI.sibuk) return;
-  RI.sibuk = 'Mengambil dataset semua Tim dan QTY SISTEM…'; RI.err = ''; paintRI();
+  RI.sibuk = 'Mengambil dataset semua Tim dan QTY SISTEM…'; RI.err = ''; RI.coba = Date.now(); paintRI();
+  const gen = RI.gen;
   try {
     let data, stok = null;
     if (rkSambung()) {
-      await runSync('push', { silent: true });                 // isian perangkat ini yang belum terkirim ikut dihitung
+      if (pendingInfo().total) await runSync('push', { silent: true });   // isian perangkat ini yang belum terkirim ikut dihitung
       [data] = await Promise.all([ambilSemuaTim(), muatStok()]);
       if (stokErr && stokErr !== VERSI_BARU) throw new Error('QTY SISTEM belum terbaca: ' + stokErr);
       stok = STOK && STOK.map;
     } else data = new Map(Array.from({ length: TIM_MAX }, (_, i) => [i + 1, rowsOf(i + 1).map(r => ({ item: r.item, cat: r.cat, sis: r.sis, fisik: r.fisik, temuan: isTmn(r) }))]));
-    RI.data = susunRekap(data, stok); RI.at = Date.now();
-    if (RI.jenis === 'luar' && !RI.data.luar.length) RI.jenis = 'semua';
-  } catch (e) { RI.data = null; RI.err = e.message; }
+    if (gen === RI.gen) {
+      RI.data = susunRekap(data, stok); RI.at = Date.now();
+      if (RI.jenis === 'luar' && !RI.data.luar.length) RI.jenis = 'semua';
+    }
+  } catch (e) { if (gen === RI.gen) RI.err = e.message; }
   RI.sibuk = ''; paintRI();
+  if (gen !== RI.gen) autoRekapItem();                        // Sheet berubah selagi diambil
 }
 function riExcel() {
   const d = RI.data; if (!d || !d.items.length) return toast('Belum ada data', 'info');
@@ -1958,7 +1969,7 @@ function vDataset() {
       <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
       <div class="acts"><button class="btn dng" data-bk="wipe">Hapus data di perangkat ini</button></div></div></div>
   </div></div>`;
-  paintUpload(); paintDsTable(); paintCocok(); paintStok(); paintRI();
+  paintUpload(); paintDsTable(); paintCocok(); paintStok(); paintRI(); autoRekapItem();
   if (on && !STOK && !stokErr) muatStok();
   if (on && !dsBusy && (!DSINFO || Date.now() - dsAt > 30000)) loadDsInfo();
 }
@@ -2092,6 +2103,7 @@ async function sambung() {
     queueAuto(100);                                                          // kirim isian yang tertinggal dari sesi lalu
   }
   if (ROUTE === 'rekap') { rerender(); muatRekap(); }                        // Rekap dibuka sebelum sambungan siap
+  else if (ROUTE === 'dataset') rerender();                                  // begitu juga Dataset
 }
 async function checkLink() {
   try {
