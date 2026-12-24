@@ -162,7 +162,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.2';
+var VERSION = '1.9.3';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -267,12 +267,13 @@ function handle_(act, p) {
   if (act === 'hitung2_simpan') return withLock_(function () { return actionHitung2Simpan_(p); });
   if (act === 'hitung2_kunci') return withLock_(function () { return actionHitung2Kunci_(p); });
   if (act === 'hitung2_rinci') return actionHitung2Rinci_(p);
+  if (act === 'riwayat_hapus') return actionRiwayatHapus_();
   if (act === 'koreksi2') return withLock_(function () { return actionKoreksi2_(p); });
   if (act === 'master') return actionMaster_();
   if (act === 'master_simpan') return withLock_(function () { return actionMasterSimpan_(p); });
   if (act === 'stok') return actionStok_();
   if (act === 'stok_simpan') return withLock_(function () { return actionStokSimpan_(p); });
-  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak.');
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak, riwayat_hapus.');
 }
 
 function json_(obj) {
@@ -390,7 +391,7 @@ function actionSubmit_(p) {
   if (tem.length && !(Number(p.app) >= 2)) throw new Error('Halaman ini masih versi lama. Muat ulang (refresh) halaman, lalu kirim lagi.');
 
   cekVer_(tim, p);
-  var koreksi = cekKunci_(tim, p), catat = [];
+  var koreksi = cekKunci_(tim, p), catat = [], terhapus = [];      // terhapus: rincian untuk menu Riwayat
   var t = openTab_(tim, true), C = t.col, n = t.n, now = nowStr_();
   var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true);
   var fis = readCells_(t, 'FISIK'), sta = C.STATUS ? readCells_(t, 'STATUS') : null, sel = C.SEL ? readCells_(t, 'SEL') : null;
@@ -442,6 +443,7 @@ function actionSubmit_(p) {
     }
     if (empty) {                                               // hapus sengaja
       rekam(bin[idx], item[idx], fis[idx], '');
+      if (String(fis[idx]) !== '') terhapus.push(teksHapus_('KOSONGKAN', bin[idx], item[idx], cat[idx], '', fis[idx], sta ? sta[idx] : '', nam[idx]));
       fis[idx] = ''; nam[idx] = ''; wak[idx] = ''; touched.push(idx); res.cleared++; return;
     }
     var v = toIntStrict_(x.fisik);
@@ -533,6 +535,7 @@ function actionSubmit_(p) {
   });
   delIdx.sort(function (a, b) { return b - a; });
   delIdx.forEach(function (j) { rekam(bin[j], item[j], fis[j], 'dihapus'); });
+  delIdx.forEach(function (j) { terhapus.push(teksHapus_('HAPUS', bin[j], item[j], cat[j], '', fis[j], CFG.STATUS_TEMUAN, nam[j])); });
   delIdx.forEach(function (j) {
     var row = t.first + j;
     if (t.sheet.getMaxRows() > CFG.HEADER_ROW + 1) t.sheet.deleteRow(row);
@@ -541,6 +544,7 @@ function actionSubmit_(p) {
   res.deleted = delIdx.length;
   if (catat.length) { catatKoreksi_(catat); if (koreksi) susunHitung2_(tim, bacaKunci_()); }   // daftar hitungan 2 ikut disesuaikan
 
+  terhapus.forEach(function (teks) { logBaris_(tim, nama, now, teks); });
   logSubmit_(tim, nama, res);
   return res;
 }
@@ -643,6 +647,37 @@ function logBaris_(tim, nama, waktu, teks) {
     sh.getRange(1, 10).setValue('PERUBAHAN BARIS').setFontWeight('bold');
     sh.appendRow([waktu, tim ? 'TIM ' + tim : '-', nama, '', '', '', '', '', '', teks]);
   } catch (e) { /* log tidak boleh menggagalkan perubahan */ }
+}
+
+/* rincian satu yang dihapus, sama bentuknya dengan hapus baris; dibaca lagi oleh actionRiwayatHapus_ */
+function teksHapus_(awal, bin, item, cat, sis, fisik, status, oleh) {
+  return awal + ': ' + [clean_(bin), clean_(item), clean_(cat), 'sistem ' + clean_(sis), 'fisik ' + clean_(fisik), clean_(status), clean_(oleh)].join(' | ');
+}
+
+/* AKSI: RIWAYAT HAPUS (menu Riwayat di aplikasi): dibaca dari LOG_APP, terbaru di atas */
+function actionRiwayatHapus_() {
+  var book = ss_(), sh = CFG.LOG_SHEET ? book.getSheetByName(CFG.LOG_SHEET) : null, out = [], rinci = {};
+  var n = sh ? sh.getLastRow() - 1 : 0;
+  var v = n > 0 ? sh.getRange(2, 1, n, 10).getValues() : [], tz = book.getSpreadsheetTimeZone();
+  v.forEach(function (r) {
+    var waktu = Object.prototype.toString.call(r[0]) === '[object Date]' ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd HH:mm:ss') : clean_(r[0]);
+    var tim = parseInt(String(r[1]).replace(/\D/g, ''), 10) || 0, teks = String(r[9] || '');
+    var catat = function (jenis, bin, item, qty, input) {
+      out.push({ waktu: waktu, tim: tim, oleh: clean_(r[2]), jenis: jenis, bin: bin, item: item, qty: qty, input: input });
+    };
+    var ds = /^HAPUS DATASET: (.*)$/.exec(teks), m = /^(HAPUS|KOSONGKAN): (.*)$/.exec(teks);
+    if (ds) catat('dataset', '', ds[1], '', '');
+    else if (m) {
+      var p = m[2].split('|'), a = p.map(function (s) { return s.trim(); }), k = a.length;
+      if (k < 7) return catat('baris', '', m[2], '', '');
+      var jenis = m[1] === 'KOSONGKAN' ? 'isian' : /TEMUAN/i.test(a[k - 2]) ? 'temuan' : 'baris';
+      if (jenis === 'temuan') rinci[waktu + '|' + tim] = true;
+      catat(jenis, a[0], p.slice(1, k - 5).join('|').trim(), a[k - 3].replace(/^fisik ?/, ''), a[k - 1]);
+    } else if (!teks && Number(r[8]) > 0) catat('lama', '', Number(r[8]) + ' item temuan (rincian belum dicatat waktu itu)', '', '');
+  });
+  // baris ringkasan kiriman hanya dipakai bila rinciannya tidak ada
+  out = out.filter(function (x) { return !(x.jenis === 'lama' && rinci[x.waktu + '|' + x.tim]); }).reverse();
+  return { ok: true, total: out.length, rows: out.slice(0, 1000) };
 }
 
 function noteConflict_(res, old, now, oldNama, bin, item) {

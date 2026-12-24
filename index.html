@@ -604,7 +604,7 @@ const wajibMasuk = () => PROXY ? !!PROXY.login : !!AKUN.wajib;
 const adminMasuk = () => AKUN.akun === 'admin' && !!AKUN.sesi;
 const perluMasuk = () => wajibMasuk() && !(AKUN.akun === 'pengisi' || adminMasuk());
 const isAdmin = () => !wajibMasuk() || adminMasuk();
-const akunAdmin = () => wajibMasuk() && adminMasuk();   // sudah masuk sebagai admin: menunya Rekap, Jam Input, Dataset
+const akunAdmin = () => wajibMasuk() && adminMasuk();   // sudah masuk sebagai admin: menunya Rekap, Riwayat, Dataset
 const sesiTim = t => AKUN.tim[t] || '';
 /* Hitungan 2 (di dalam Stock Opname): hanya baris selisih; isinya baru terlihat setelah dibuka admin */
 const PERLU_19 = 'Apps Script di Google perlu diperbarui ke versi 1.9 (tempel Code.gs, lalu Deploy versi baru).';
@@ -635,7 +635,7 @@ function vMasuk() {
     <h1>Masuk</h1><p class="muted">Pilih akun.</p>
     <div class="akun-pilih">
       <button type="button" class="akb" data-akun="pengisi"><b>Stock Opname</b><small>Isi hitungan dan item temuan</small></button>
-      <button type="button" class="akb" data-akun="admin"><b>Admin</b><small>Menu Rekap, Hitungan 2, Jam Input, Dataset</small></button></div>
+      <button type="button" class="akb" data-akun="admin"><b>Admin</b><small>Menu Rekap, Hitungan 2, Riwayat, Dataset</small></button></div>
     <label class="fld" id="sandi-f"><span>Kata sandi admin</span><input id="sandi" type="password" autocomplete="current-password"></label>
     <p class="hint" id="msk-so">Tanpa kata sandi di sini. Password Tim diminta setelah memilih Tim.</p>
     <div class="hint bad" id="msk-err" style="min-height:18px;margin:6px 0"></div>
@@ -671,7 +671,7 @@ function on(type, sel, fn) { if (!HND[type]) { HND[type] = []; view.addEventList
 function paintChrome() {
   const start = ROUTE === 'mulai' || ROUTE === 'masuk', at = ROUTE === 'temuan' ? 'hitung' : ROUTE, s = S.session;
   document.body.classList.toggle('on-mulai', start);       // layar awal: tanpa menu, sampai menekan "Mulai hitung"
-  $('#nav').innerHTML = start ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung'], ['hitung2', 'Hitungan 2']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['atur2', akunAdmin() ? 'Hitungan 2' : 'Atur Hitungan 2'], ['jam', 'Jam Input'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
+  $('#nav').innerHTML = start ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung'], ['hitung2', 'Hitungan 2']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['atur2', akunAdmin() ? 'Hitungan 2' : 'Atur Hitungan 2'], ['jam', 'Riwayat'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
   $('#who').innerHTML = start ? '' : akunAdmin() ? '<span class="who-chip"><b>ADMIN</b></span><button type="button" class="who-out" data-keluar>Keluar</button>' : hasSession() ? `<a class="who-chip" href="#/mulai" title="Ganti Tim atau Nama"><b>TIM ${s.tim}</b><i></i><span>${esc(s.nama)}</span></a><a class="who-sw" href="#/mulai">Ganti</a>` : `<a class="who-sw pri" href="#/mulai">Pilih Tim &amp; Nama</a>`;
 }
 /* Hitung = satu menu, dua bagian: daftar dan item temuan */
@@ -703,7 +703,7 @@ function route() {
   paintChrome(); paintBanner(); PAGES()[h](); paintSync(); window.scrollTo(0, 0);
   if (h === 'rekap') muatRekap();
   if (h === 'atur2') muatH2A();
-  if (h === 'jam') muatRekap();
+  if (h === 'jam') { muatRekap(); if (JAM.tab === 'hapus') muatHapus(); }
   if (h === 'hitung2') muatH2();
 }
 const rerender = () => { const y = window.scrollY; paintChrome(); paintBanner(); PAGES()[ROUTE](); paintSync(); window.scrollTo(0, y); };
@@ -1657,8 +1657,9 @@ function vRekap() {
   <div class="card"><div class="card-h"><h3>Per Tim</h3><div class="r"><label class="kp"><input type="checkbox" id="rk-only" ${UI.onlyFilled ? 'checked' : ''}> Hanya baris terisi</label><button class="btn" data-rk="copy" ${tunggu}>Salin semua Tim</button><button class="btn pri" data-rk="csv" ${tunggu}>Unduh CSV semua Tim</button></div></div>
   <div class="scroll"><table class="tbl" style="min-width:820px"><thead><tr><th>TIM</th><th>Petugas</th><th class="num">Baris</th><th class="num">Terisi</th><th>Progress</th><th class="num">Σ QTY FISIK</th><th class="num">Item temuan</th><th class="num">QTY temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>`;
 }
-/* ---------- JAM INPUT (admin): jam berapa tiap Tim mengisi ---------- */
-const JAM = { tim: 0, q: '', rak: '', jam: '', limit: 300, h2: [], h2Tim: 0, h2Err: '' };
+/* ---------- RIWAYAT (admin): jam berapa tiap Tim mengisi, dan apa saja yang dihapus ---------- */
+const JAM = { tim: 0, q: '', rak: '', jam: '', limit: 300, h2: [], h2Tim: 0, h2Err: '',
+  tab: 'isi', hp: { rows: null, total: 0, at: 0, muat: false, err: '', tim: 0, q: '', limit: 300 } };
 const pecahWaktu = w => /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})/.exec(w || '');
 const waktuTeks = w => { const m = pecahWaktu(w); return m ? `${m[3]}/${m[2]} ${pad(+m[4])}:${m[5]}` : w || '–'; };
 const jamKe = w => { const m = pecahWaktu(w); return m ? `${m[1]}-${m[2]}-${m[3]} ${pad(+m[4])}` : ''; };
@@ -1684,6 +1685,9 @@ async function muatJamH2(t) {
   if (ROUTE === 'jam') paintJamRinci();
 }
 function vJam() {
+  const tab = (k, label) => `<button type="button" class="${JAM.tab === k ? 'on' : ''}" data-riw="${k}">${label}</button>`;
+  const kepala = ket => `<div class="page-h"><div><h1>Riwayat</h1>${ket}</div></div><div class="seg">${tab('isi', 'Riwayat input')}${tab('hapus', 'Riwayat hapus')}</div>`;
+  if (JAM.tab === 'hapus') { view.innerHTML = kepala('') + '<div id="hp-isi"></div>'; return paintHapus(); }
   const trs = [];
   for (let t = 1; t <= TIM_MAX; t++) {
     const s = stats(rowsOf(t)), isi = rowsOf(t).filter(r => r.fisik != null && pecahWaktu(r.ts)).map(r => r.ts.replace(' ', 'T')).sort();
@@ -1692,7 +1696,7 @@ function vJam() {
       + (rak.length ? `<span class="chip" title="${esc(rak.sort(urutBin).join(', '))}">${fmt(rak.length)} rak terkunci</span>` : '');
     trs.push(`<tr class="${JAM.tim === t ? 'jm-on' : ''}"><td><button type="button" class="btn sm jm-tim" data-jam-tim="${t}">TIM ${t} ›</button></td><td>${p.pic ? esc(p.pic) : '<span class="faint">–</span>'}</td><td class="num">${fmt(s.filled)}<small class="muted"> / ${fmt(s.n)}</small></td><td>${isi.length ? waktuTeks(isi[0]) : '<span class="faint">–</span>'}</td><td>${isi.length ? waktuTeks(isi[isi.length - 1]) : '<span class="faint">–</span>'}</td><td>${status || '<span class="faint">–</span>'}</td></tr>`);
   }
-  view.innerHTML = `<div class="page-h"><div><h1>Jam input</h1>${rkKet()}</div></div>
+  view.innerHTML = `${kepala(rkKet())}
   <div class="card"><div class="card-h"><h3>Per Tim</h3><span class="sub">Jam isian pertama dan terakhir. Tekan Tim untuk rinciannya.</span></div>
   <div class="scroll"><table class="tbl" style="min-width:720px"><thead><tr><th>TIM</th><th>PIC</th><th class="num">Terisi</th><th>Mulai</th><th>Terakhir</th><th>Kunci</th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>
   <div id="jm-rinci"></div>`;
@@ -1730,6 +1734,41 @@ on('click', '[data-jam]', b => { JAM.jam = JAM.jam === b.dataset.jam ? '' : b.da
 on('click', '[data-jam-lagi]', () => { JAM.limit += 300; paintJamList(); });
 on('input', '#jm-q', t => { JAM.q = t.value; JAM.limit = 300; paintJamList(); });
 on('change', '#jm-rak', t => { JAM.rak = t.value; JAM.limit = 300; paintJamList(); });
+
+/* Riwayat hapus: dibaca dari Google Sheet (tab LOG_APP) */
+const JENIS_HAPUS = { temuan: 'Item temuan', lama: 'Item temuan', baris: 'Baris daftar', isian: 'QTY dikosongkan', dataset: 'Dataset' };
+async function muatHapus() {
+  const H = JAM.hp;
+  if (H.muat || !rkSambung() || perluMasuk()) return;
+  H.muat = true; H.err = ''; paintHapus();
+  try { const j = await api('riwayat_hapus', {}, 120000); H.rows = j.rows; H.total = j.total; H.at = Date.now(); }
+  catch (e) { H.err = /Aksi tidak dikenal/.test(e.message) ? 'Apps Script di Google perlu diperbarui ke versi 1.9.3 (tempel Code.gs, lalu Deploy versi baru).' : e.message; }
+  H.muat = false; if (ROUTE === 'jam') paintHapus();
+}
+function paintHapus() {
+  const el = $('#hp-isi'); if (!el) return;
+  const H = JAM.hp, lagi = label => ` <button type="button" class="btn sm" data-hp="muat">${label}</button>`;
+  const ket = !rkSambung() ? '<div class="muted">Riwayat hapus tersimpan di Google Sheet, dan sambungannya belum siap.</div>'
+    : H.muat ? '<div class="muted">Memuat dari Google Sheet…</div>'
+      : H.err ? `<div class="hint bad">${esc(H.err)}${lagi('Coba lagi')}</div>`
+        : H.at ? `<div class="muted">Dari Google Sheet, per ${new Date(H.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.${lagi('Muat ulang')}</div>` : '';
+  el.innerHTML = ket + (!H.rows ? '' : `<div class="card" style="margin-top:12px"><div class="card-h"><h3>Yang dihapus</h3><span class="sub">${fmt(H.total)} catatan, terbaru di atas${H.total > H.rows.length ? ` (ditampilkan ${fmt(H.rows.length)} terakhir)` : ''}</span></div>
+    <div class="card-b"><div class="toolbar" style="margin:0"><input class="search flt" id="hp-q" type="search" placeholder="Cari BIN, ITEM, atau nama…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(H.q)}">
+    <select id="hp-tim" aria-label="Tim"><option value="0">Semua Tim</option>${Array.from({ length: TIM_MAX }, (_, i) => `<option value="${i + 1}" ${H.tim === i + 1 ? 'selected' : ''}>TIM ${i + 1}</option>`).join('')}</select></div></div>
+    <div id="hp-list"></div></div>`);
+  paintHapusList();
+}
+function paintHapusList() {
+  const el = $('#hp-list'), H = JAM.hp; if (!el) return;
+  const q = normT(H.q), list = H.rows.filter(x => (!H.tim || x.tim === H.tim) && (!q || normT(`${x.bin} ${x.item} ${x.oleh} ${x.input}`).includes(q)));
+  el.innerHTML = list.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>TIM</th><th>JENIS</th><th>BIN</th><th>ITEM</th><th class="num">QTY</th><th>DIHAPUS OLEH</th><th>DIINPUT OLEH</th></tr></thead><tbody>${list.slice(0, H.limit).map(x => `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Tim">${x.tim || '–'}</td><td data-l="Jenis">${esc(JENIS_HAPUS[x.jenis] || x.jenis)}</td><td data-l="BIN">${esc(x.bin || '–')}</td><td class="c-item">${esc(x.item)}</td><td class="num" data-l="QTY">${x.qty === '' ? '–' : esc(x.qty)}</td><td data-l="Dihapus oleh">${esc(x.oleh || '–')}</td><td data-l="Diinput oleh">${esc(x.input || '–')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="tfoot"><span>Menampilkan ${fmt(Math.min(H.limit, list.length))} dari ${fmt(list.length)}</span>${list.length > H.limit ? '<button type="button" class="btn sm" data-hp="lagi">Tampilkan lagi</button>' : ''}</div>`
+    : `<div class="card-b hint">${H.rows.length ? 'Tidak ada yang cocok.' : 'Belum ada yang dihapus.'}</div>`;
+}
+on('click', '[data-riw]', b => { JAM.tab = b.dataset.riw; rerender(); if (JAM.tab === 'hapus') muatHapus(); });
+on('click', '[data-hp]', b => { if (b.dataset.hp === 'muat') muatHapus(); else { JAM.hp.limit += 300; paintHapusList(); } });
+on('input', '#hp-q', t => { JAM.hp.q = t.value; JAM.hp.limit = 300; paintHapusList(); });
+on('change', '#hp-tim', t => { JAM.hp.tim = +t.value; JAM.hp.limit = 300; paintHapusList(); });
 
 on('change', '#rk-only', t => { UI.onlyFilled = t.checked; });
 on('click', '[data-rkr]', () => muatRekap());
@@ -2725,7 +2764,7 @@ async function sambung() {
   }
   if (ROUTE === 'rekap') { rerender(); muatRekap(); }                         // Rekap dibuka sebelum sambungan siap
   else if (ROUTE === 'atur2') { rerender(); muatH2A(); }
-  else if (ROUTE === 'jam') { rerender(); muatRekap(); }
+  else if (ROUTE === 'jam') { rerender(); muatRekap(); if (JAM.tab === 'hapus') muatHapus(); }
   else if (ROUTE === 'hitung2') { rerender(); muatH2(); }
   else if (ROUTE === 'hitung' || ROUTE === 'temuan') { redraw(true); paintKpis(); }
   else if (ROUTE === 'dataset') rerender();                                  // begitu juga Dataset
