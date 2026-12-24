@@ -138,6 +138,9 @@ th.h-qty span{float:right}
 .seg button b{font-size:11.5px;background:#cbd5e1;color:var(--ink);border-radius:99px;padding:0 8px;line-height:19px}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}.seg button.on b{background:var(--brand);color:#fff}
 .ck-cari{display:flex;gap:8px;align-items:center}.ck-cari input{flex:1;min-width:0}
+.op-list{max-height:52vh;overflow:auto;border-top:1px solid var(--line)}.op-list .tbl th{top:0}.op-list .tbl th:first-child,.op-list .tbl td:first-child{width:1%}
+.tbl input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand);vertical-align:middle}
+.aksi-baris{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.aksi-baris label{display:inline-flex;align-items:center;gap:8px}
 .ck-gulir{max-height:460px}.ck-gulir .tbl{min-width:640px}
 @media (max-width:720px){
   .ck-gulir .tbl{min-width:0}.ck-gulir .tbl thead{display:none}
@@ -609,6 +612,7 @@ const akunAdmin = () => wajibMasuk() && adminMasuk();   // sudah masuk sebagai a
 const sesiTim = t => AKUN.tim[t] || '';
 /* Hitungan 2 (di dalam Stock Opname): hanya baris selisih; isinya baru terlihat setelah dibuka admin */
 const PERLU_19 = 'Apps Script di Google perlu diperbarui ke versi 1.9 (tempel Code.gs, lalu Deploy versi baru).';
+const PERLU_195 = 'Apps Script di Google perlu diperbarui ke versi 1.9.5 (tempel Code.gs, lalu Deploy versi baru).';
 const P2 = { buka: null };                                     // null = belum diketahui
 function aturP2(buka) {
   if (P2.buka === buka) return;
@@ -636,7 +640,7 @@ function vMasuk() {
     <h1>Masuk</h1><p class="muted">Pilih akun.</p>
     <div class="akun-pilih">
       <button type="button" class="akb" data-akun="pengisi"><b>Stock Opname</b><small>Isi hitungan dan item temuan</small></button>
-      <button type="button" class="akb" data-akun="admin"><b>Admin</b><small>Menu Rekap, Hitungan 2, Riwayat, Dataset</small></button></div>
+      <button type="button" class="akb" data-akun="admin"><b>Admin</b><small>Menu Rekap, Hitungan 2, Oper BIN, Riwayat, Dataset</small></button></div>
     <label class="fld" id="sandi-f"><span>Kata sandi admin</span><input id="sandi" type="password" autocomplete="current-password"></label>
     <p class="hint" id="msk-so">Tanpa kata sandi di sini. Password Tim diminta setelah memilih Tim.</p>
     <div class="hint bad" id="msk-err" style="min-height:18px;margin:6px 0"></div>
@@ -665,14 +669,14 @@ function vMasuk() {
   pilih(akun);
   if (akun === 'admin' && matchMedia('(pointer:fine)').matches) setTimeout(() => inp.focus(), 40);
 }
-const PAGES = () => ({ masuk: vMasuk, mulai: vMulai, hitung: vHitung, hitung2: vHitung2, temuan: vTemuan, rekap: vRekap, atur2: vAtur2, jam: vJam, dataset: vDataset });
+const PAGES = () => ({ masuk: vMasuk, mulai: vMulai, hitung: vHitung, hitung2: vHitung2, temuan: vTemuan, rekap: vRekap, atur2: vAtur2, oper: vOper, jam: vJam, dataset: vDataset });
 const HND = {};
 function on(type, sel, fn) { if (!HND[type]) { HND[type] = []; view.addEventListener(type, e => { for (const [s, f] of HND[type]) { const t = e.target.closest && e.target.closest(s); if (t && view.contains(t)) f(t, e); } }); } HND[type].push([sel, fn]); }
 
 function paintChrome() {
   const start = ROUTE === 'mulai' || ROUTE === 'masuk', at = ROUTE === 'temuan' ? 'hitung' : ROUTE, s = S.session;
   document.body.classList.toggle('on-mulai', start);       // layar awal: tanpa menu, sampai menekan "Mulai hitung"
-  $('#nav').innerHTML = start ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung'], ['hitung2', 'Hitungan 2']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['atur2', akunAdmin() ? 'Hitungan 2' : 'Atur Hitungan 2'], ['jam', 'Riwayat'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
+  $('#nav').innerHTML = start ? '' : [...(akunAdmin() ? [] : [['hitung', 'Hitung'], ['hitung2', 'Hitungan 2']]), ...(isAdmin() ? [['rekap', 'Rekap'], ['atur2', akunAdmin() ? 'Hitungan 2' : 'Atur Hitungan 2'], ['oper', 'Oper BIN'], ['jam', 'Riwayat'], ['dataset', 'Dataset']] : [])].map(([k, l]) => `<a href="#/${k}" class="${at === k ? 'on' : ''}">${l}</a>`).join('');
   $('#who').innerHTML = start ? '' : akunAdmin() ? '<span class="who-chip"><b>ADMIN</b></span><button type="button" class="who-out" data-keluar>Keluar</button>' : hasSession() ? `<a class="who-chip" href="#/mulai" title="Ganti Tim atau Nama"><b>TIM ${s.tim}</b><i></i><span>${esc(s.nama)}</span></a><a class="who-sw" href="#/mulai">Ganti</a>` : `<a class="who-sw pri" href="#/mulai">Pilih Tim &amp; Nama</a>`;
 }
 /* Hitung = satu menu, dua bagian: daftar dan item temuan */
@@ -697,13 +701,14 @@ function route() {
   if (h === 'masuk') h = hasSession() ? 'hitung' : 'mulai';
   if ((h === 'hitung' || h === 'temuan' || h === 'hitung2') && (!hasSession() || mintaPass(S.session.tim))) h = 'mulai';
   if (h === 'mulai' && akunAdmin()) h = 'rekap';                 // admin tidak memilih Tim dan Nama
-  if ((h === 'rekap' || h === 'atur2' || h === 'jam' || h === 'dataset') && !isAdmin()) h = hasSession() && !mintaPass(S.session.tim) ? 'hitung' : 'mulai';
+  if ((h === 'rekap' || h === 'atur2' || h === 'oper' || h === 'jam' || h === 'dataset') && !isAdmin()) h = hasSession() && !mintaPass(S.session.tim) ? 'hitung' : 'mulai';
   if (perluMasuk()) h = 'masuk';
   if (h === 'mulai' && ROUTE !== 'mulai') for (const t of Object.keys(AKUN.tim)) TUTUP.add(+t);   // kembali ke pilih Tim
   ROUTE = h; if (location.hash !== '#/' + h) { try { history.replaceState(null, '', '#/' + h); } catch (e) { } }
   paintChrome(); paintBanner(); PAGES()[h](); paintSync(); window.scrollTo(0, 0);
   if (h === 'rekap') muatRekap();
   if (h === 'atur2') muatH2A();
+  if (h === 'oper') muatOper();
   if (h === 'jam') { muatRekap(); muatLog(); }
   if (h === 'hitung2') muatH2();
 }
@@ -1011,13 +1016,13 @@ on('click', '[data-act]', async (b) => {
 /* ---------- SUBMIT & KUNCI hitungan 1, lalu HITUNGAN 2: baris selisih, tanpa melihat angka apa pun ---------- */
 const H2 = { sibuk: false, err: '', q: '', f: 'all', cat: '', bin: '', item: '', rak: '', limit: 300, kirim: false, gagal: '' };   // rak = 'tim|rak'
 const H2A = { data: null, part2: null, sibuk: false, err: '' };
-const H2R = { tim: 0, rows: [], sibuk: '', q: '', limit: 200, ubah: new Map() };      // admin: lihat & koreksi hitungan 2
+const H2R = { tim: 0, rows: [], sibuk: '', q: '', limit: 200, ubah: new Map(), pilih: new Set(), bawaan: 0, ke: 0 };      // admin: lihat & koreksi hitungan 2
 let h2Timer = 0;
 const h2Kunci = r => r.bin + '|' + r.item + '|' + (r.temuan ? 'T' : '') + '|' + r.n;
 const h2Semua = () => Object.values(S.h2).flatMap(d => d.sasaran);
 const h2Tertunda = () => h2Semua().reduce((n, s) => n + s.rows.filter(r => r.dirty).length, 0);
 const h2Terbuka = s => s.terkunci && !s.terkunci2;                                      // boleh diisi Tim penghitung
-const h2Bisa = (s, r) => h2Terbuka(s) && P2.buka !== false && !(s.rak || {})[rakDari(r.bin)];
+const h2Bisa = (s, r) => h2Terbuka(s) && P2.buka !== false && !r.kunci && !(s.rak || {})[rakDari(r.bin)];
 const h2Baris = () => ((S.h2[S.session.tim] || {}).sasaran || []).flatMap(x => x.rows);
 const h2BisaKirim = () => P2.buka !== false && Object.entries(S.h2).some(([t, d]) => !perluPass(+t) && d.sasaran.some(s => h2Terbuka(s) && s.rows.some(r => r.dirty)));
 const PERLU_16 = 'Apps Script di Google perlu diperbarui ke versi 1.6 (tempel Code.gs, lalu Deploy versi baru).';
@@ -1083,6 +1088,22 @@ function buangRak(tim, lost) {
   if (kena.length) touch(true);
 }
 
+/* BIN dipindahkan admin ke Tim lain: barisnya keluar dari Tim ini; yang belum terkirim diberitahukan */
+function buangDioper(tim, dioper, lost) {
+  const kena = new Set(S.rows.filter(r => r.tim === tim && dioper[r.bin]));
+  if (!kena.size) return;
+  for (const r of kena) if (r.dirty && !manualRow(r) && r.fisik !== (r.sf ?? null)) lost.push({ tim, bin: r.bin, item: r.item, fisik: r.fisik, ke: dioper[r.bin].ke });
+  S.rows = S.rows.filter(r => !kena.has(r)); touch(true);
+  if (!akunAdmin()) toast([...new Set([...kena].map(r => `BIN ${r.bin} dipindahkan ke TIM ${dioper[r.bin].ke}`))].join(', '), 'info');
+}
+function operNotice(lost) {
+  openModal({
+    title: 'BIN sudah dipindahkan', size: 'sm',
+    body: `<p style="margin-top:0">Admin memindahkan BIN ini ke tim lain, dan <b>${fmt(lost.length)} isian di perangkat ini belum sempat terkirim</b>. Catat, lalu ketik ulang di tim tujuan.</p><ul class="sy-list">${lost.slice(0, 40).map(r => `<li>${esc(r.bin)} · ${esc(r.item)}: ${r.fisik == null ? 'dikosongkan' : fmt(r.fisik)} → sekarang TIM ${r.ke}</li>`).join('')}</ul>`,
+    foot: '<button class="btn pri" data-close>Mengerti</button>'
+  });
+}
+
 /* Tim sudah dikunci: isian yang belum terkirim tidak bisa lagi masuk, dibuang dan diberitahukan */
 function buangTertunda(tim, lost) {
   for (const r of S.rows.filter(r => r.tim === tim && r.dirty && !manualRow(r))) {
@@ -1113,10 +1134,17 @@ async function muatH2() {
       if (dulu && dulu.ver === s.ver) for (const r of dulu.rows) if (r.dirty) tunda.set(h2Kunci(r), r);
       if (s.terkunci2 && tunda.size) { toast(`Hitungan 2 TIM ${s.tim} sudah disubmit. ${fmt(tunda.size)} isian di perangkat ini tidak terkirim.`, 'err'); tunda.clear(); }
       if (s.terkunci2) s.rows.forEach(r => r.dirty = 0);
-      s.rows = s.rows.map(r => tunda.get(h2Kunci(r)) || { ...r, fx: '' });
+      s.rows = s.rows.map(r => { const t = tunda.get(h2Kunci(r)); if (!t) return { ...r, fx: '' }; t.kunci = r.kunci; return t; });
       if (!s.terkunci && tunda.size) s.rows = [...tunda.values()];    // kunci sedang dibuka admin: isian disimpan sampai dikunci lagi
       return s;
     });
+    const kini = new Set(sasaran.flatMap(s => s.rows.map(r => s.tim + '|' + h2Kunci(r))));
+    const hilang = lama.sasaran.reduce((n, s0) => {                 // isian tertunda untuk baris yang sekarang dihitung Tim lain
+      const s1 = sasaran.find(x => x.tim === s0.tim);
+      if (s1 && (s1.ver !== s0.ver || !s1.terkunci || s1.terkunci2)) return n;
+      return n + s0.rows.filter(r => r.dirty && !kini.has(s0.tim + '|' + h2Kunci(r))).length;
+    }, 0);
+    if (hilang && j.buka !== false) toast(`${fmt(hilang)} isian hitungan 2 belum terkirim dibuang: barisnya sekarang tidak di tim ini.`, 'err');
     if (j.buka !== false) { S.h2[tim] = { nama: S.session.nama || lama.nama, sasaran }; touch(true); }   // ditutup: isian di perangkat ini dipertahankan
   } catch (e) { H2.err = e.message; }
   H2.sibuk = false; paintH2(); paintSync();
@@ -1134,12 +1162,13 @@ async function kirimH2() {
       try {
         const res = await api('hitung2_simpan', { tim: +tim, target: s.tim, ver: s.ver || '', nama: d.nama || 'APP', rows: kena.map(({ r }) => ({ bin: r.bin, item: r.item, temuan: r.temuan, n: r.n, fisik: r.fisik })) }, 120000);
         for (const x of kena) if (x.r.v === x.v) x.r.dirty = 0;
+        if (res.bukan && res.bukan.length) { segar = true; toast(`${fmt(res.bukan.length)} isian tidak terkirim: barisnya sekarang dihitung ulang oleh TIM ${[...new Set(res.bukan.map(x => x.oleh))].join(', ')}.`, 'err'); }
         if (res.rak && res.rak.length) { segar = true; toast(`${fmt(res.rak.length)} isian tidak terkirim: rak ${[...new Set(res.rak.map(x => x.rak))].join(', ')} sudah dikunci.`, 'err'); }
         if (res.missing && res.missing.length) toast(`${fmt(res.missing.length)} baris hitungan 2 tidak lagi ada di daftar selisih TIM ${s.tim}. Tekan Muat ulang.`, 'err');
       } catch (e) {
         if (/H2_DITUTUP/.test(e.message)) { H2.gagal = e.message; aturP2(false); toast('Hitungan 2 dikunci admin. Isian tetap tersimpan di perangkat ini.', 'err'); }
         else if (/TERKUNCI2/.test(e.message)) { s.terkunci2 = true; s.rows.forEach(r => r.dirty = 0); segar = true; toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); }
-        else if (/BELUM_DIKUNCI|BUKAN_PASANGAN/.test(e.message)) { s.terkunci = false; toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); }
+        else if (/BELUM_DIKUNCI|BUKAN_PASANGAN/.test(e.message)) { s.terkunci = false; segar = true; toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); }
         else if (STALE.test(e.message)) { s.rows = []; toast(`Dataset TIM ${s.tim} sudah diganti. Hitungan 2 yang belum terkirim dibuang.`, 'err'); }
         else H2.gagal = e.message;
       }
@@ -1232,7 +1261,7 @@ function paintH2() {
       badan = (s.terkunci2 ? `<div class="card-b"><span class="chip info">Terkunci</span> Hitungan 2 sudah disubmit oleh <b>${esc(s.oleh3)}</b> pukul ${jam(s.waktu2)}. Hanya admin yang bisa mengubah.</div>` : '')
         + (s.terkunci ? '' : `<div class="card-b hint">Kunci hitungan 1 TIM ${s.tim} sedang dibuka. Isian di bawah terkirim setelah disubmit lagi.</div>`)
         + `<div class="card-b"><div class="rakbar" data-h2bar="${s.tim}">${h2RakHTML(s)}</div></div>`
-        + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Bisa(s, r) ? '' : 'readonly '}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok dengan filter.</div>')
+        + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}${r.kunci && !s.terkunci2 && !(s.rak || {})[rakDari(r.bin)] ? ' <span class="chip">terkunci</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Bisa(s, r) ? '' : 'readonly '}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok dengan filter.</div>')
         + (tombol ? `<div class="card-b">${tombol}</div>` : '');
     }
     return `<div class="card" style="margin-top:12px"><div class="card-h"><h3>${judul}</h3><span class="sub"><span class="h2-n">${s.rows.length ? h2Hitung(s) : ''}</span>${s.pic2 ? ` · PIC hitungan 2: <b>${esc(s.pic2)}</b>` : ''}</span></div>${badan}</div>`;
@@ -1309,7 +1338,7 @@ on('click', '[data-h2k]', async b => {
 
 /* admin: buka kunci / kunci Hitungan 2, status, siapa menghitung ulang, PIC hitungan 2, koreksi */
 function vAtur2() {
-  view.innerHTML = '<div class="page-h"><div><h1>Hitungan 2</h1><div class="muted">Hitung ulang baris yang selisih. Tim baru bisa melihat isinya setelah dibuka kuncinya di sini.</div></div></div><div id="h2a"></div><div id="h2r"></div>';
+  view.innerHTML = '<div class="page-h"><div><h1>Hitungan 2</h1><div class="muted">Hitung ulang baris yang selisih. Tim baru bisa melihat isinya setelah dibuka kuncinya di sini. Untuk membagi penghitung per baris, tekan <b>Per item</b>.</div></div></div><div id="h2a"></div><div id="h2r"></div>';
   paintH2A(); paintH2R();
 }
 async function muatH2A() {
@@ -1329,25 +1358,35 @@ function paintH2A() {
   const tombol = (aksi, t, label) => `<button type="button" class="btn sm" data-h2a="${aksi}" data-tim="${t.tim}">${label}</button>`;
   const raks = t => Object.keys(t.rak2 || {}).sort(urutBin).map(r => `<button type="button" class="btn sm" data-h2a="bukarak" data-tim="${t.tim}" data-rak="${esc(r)}" title="Buka kunci rak ${esc(r)}">Buka ${esc(r)}</button>`).join(' ') || '<span class="faint">–</span>';
   const saklar = p ? `<div class="card p2-saklar"><div class="card-b"><div><span class="chip ${p.buka ? 'ok' : 'warn'}">${p.buka ? 'Dibuka' : 'Terkunci'}</span> ${p.buka ? `Tim sudah bisa melihat dan mengisi Hitungan 2. Dibuka ${esc(p.oleh)} ${waktuTeks(p.waktu)}.` : 'Isi Hitungan 2 belum terlihat oleh tim.'}</div><button type="button" class="btn big ${p.buka ? '' : 'pri'}" data-h2a="${p.buka ? 'tutup' : 'bukap2'}">${p.buka ? 'Kunci lagi Hitungan 2' : 'Buka kunci Hitungan 2'}</button></div></div>` : '';
-  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Tim Submit hitungan 1</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Lihat') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Tim Submit hitungan 1</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}${Object.keys(t.khusus || {}).length ? `<br><small class="muted">Per item: ${Object.entries(t.khusus).map(([n, j]) => `TIM ${+n} ${fmt(j)} baris`).join(', ')}</small>` : ''}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${!t.terkunci2 && t.disubmit ? `<span class="chip warn">Sebagian</span> <small class="muted">${fmt(t.disubmit)} baris</small>` : status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 || t.disubmit ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Per item') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
 }
-async function muatH2R(tim) {
-  Object.assign(H2R, { tim, rows: [], sibuk: 'Memuat…', q: '', limit: 200 }); H2R.ubah.clear(); paintH2R();
-  try { H2R.rows = (await api('hitung2_rinci', { tim }, 120000)).rows; H2R.sibuk = ''; } catch (e) { H2R.sibuk = 'Gagal memuat: ' + e.message; }
-  paintH2R(); const el = $('#h2r'); if (el) el.scrollIntoView({ block: 'nearest' });
+async function muatH2R(tim, tetap = false) {          // tetap = muat ulang sesudah diubah: pencarian dan posisi dibiarkan
+  Object.assign(H2R, { tim, sibuk: 'Memuat…' }, tetap ? {} : { rows: [], q: '', limit: 200, ke: 0 }); H2R.ubah.clear(); H2R.pilih.clear(); paintH2R();
+  try { const j = await api('hitung2_rinci', { tim }, 120000); H2R.rows = j.rows; H2R.bawaan = j.bawaan || 0; H2R.sibuk = ''; } catch (e) { H2R.sibuk = 'Gagal memuat: ' + e.message; }
+  paintH2R(); const el = $('#h2r'); if (el && !tetap) el.scrollIntoView({ block: 'nearest' });
+}
+const h2rCocok = () => { const q = normT(H2R.q); return H2R.rows.filter(r => !q || (r.bin + ' ' + r.item).includes(q)); };
+function paintPilih() {
+  const n = H2R.pilih.size, t = $('#h2r-n'), b = $('[data-h2r="atur"]'), semua = $('#h2r-semua'); if (!t) return;
+  t.textContent = `${fmt(n)} baris dipilih`; b.disabled = !n;
+  if (semua) { const list = h2rCocok(); semua.checked = list.length > 0 && list.every(r => H2R.pilih.has(h2Kunci(r))); }
 }
 function paintH2R() {
   const el = $('#h2r'); if (!el) return;
   if (!H2R.tim || !rkSambung()) { el.innerHTML = ''; return; }
-  const q = normT(H2R.q), list = H2R.rows.filter(r => !q || (r.bin + ' ' + r.item).includes(q)), ubah = H2R.ubah.size;
+  const list = h2rCocok(), ubah = H2R.ubah.size, per = H2R.bawaan > 0, ke = H2R.ke || H2R.bawaan;
   const cari = document.activeElement && document.activeElement.id === 'h2r-q';
   const nilai = r => { const k = h2Kunci(r); return H2R.ubah.has(k) ? H2R.ubah.get(k).fisik : r.h2; };
   el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Hitungan 2 · data TIM ${H2R.tim}</h3><span class="sub">Koreksi admin dicatat di tab KOREKSI</span><div class="r"><button type="button" class="btn pri" data-h2r="simpan" ${ubah ? '' : 'disabled'}>Simpan koreksi${ubah ? ` (${ubah})` : ''}</button> <button type="button" class="btn" data-h2r="tutup">Tutup</button></div></div>
     <div class="card-b"><input id="h2r-q" class="flt" type="search" placeholder="Cari BIN atau ITEM…" value="${esc(H2R.q)}" autocomplete="off">${H2R.sibuk ? `<div class="hint">${esc(H2R.sibuk)}</div>` : ''}</div>
-    <div class="scroll"><table class="tbl" style="min-width:640px"><thead><tr><th>BIN</th><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2R.limit).map(r => `<tr><td>${esc(r.bin)}</td><td>${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}</td><td class="num">${fmt(r.sis)}</td><td class="num">${r.h1 == null ? '–' : fmt(r.h1)}</td><td class="num"><input class="flt h2r" data-k="${esc(h2Kunci(r))}" inputmode="numeric" autocomplete="off" aria-label="Koreksi ${esc(r.item)}" value="${nilai(r) == null ? '' : nilai(r)}" style="width:90px;text-align:right"></td></tr>`).join('')}</tbody></table></div>${list.length > H2R.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2R.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2r="lagi">Tampilkan lagi</button></div>` : ''}</div>`;
+    ${per ? `<div class="card-b aksi-baris"><b id="h2r-n">${fmt(H2R.pilih.size)} baris dipilih</b><label>Dihitung ulang oleh <select id="h2r-ke">${Array.from({ length: TIM_MAX }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === ke ? 'selected' : ''}>TIM ${n}${n === H2R.bawaan ? ' (bawaan)' : ''}</option>`).join('')}</select></label><button type="button" class="btn pri" data-h2r="atur" ${H2R.pilih.size ? '' : 'disabled'}>Terapkan</button><span class="hint">Centang barisnya (bisa cari BIN dulu, lalu centang semua). Baris lain tetap dihitung TIM ${H2R.bawaan}.</span></div>` : H2R.sibuk ? '' : `<div class="card-b hint">Membagi penghitung per baris: ${PERLU_195}</div>`}
+    <div class="scroll"><table class="tbl" style="min-width:${per ? 780 : 640}px"><thead><tr>${per ? `<th><input type="checkbox" id="h2r-semua" aria-label="Pilih semua baris yang cocok" ${list.length && list.every(r => H2R.pilih.has(h2Kunci(r))) ? 'checked' : ''}></th><th>PENGHITUNG</th>` : ''}<th>BIN</th><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2R.limit).map(r => `<tr>${per ? `<td><input type="checkbox" class="h2r-cek" data-k="${esc(h2Kunci(r))}" aria-label="Pilih ${esc(r.bin)} ${esc(r.item)}" ${H2R.pilih.has(h2Kunci(r)) ? 'checked' : ''}></td><td style="white-space:nowrap">${r.khusus ? `<span class="chip info">TIM ${r.khusus}</span>` : `TIM ${H2R.bawaan}`}${r.kunci ? '<br><small class="muted">terkunci</small>' : ''}</td>` : ''}<td>${esc(r.bin)}</td><td>${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}</td><td class="num">${fmt(r.sis)}</td><td class="num">${r.h1 == null ? '–' : fmt(r.h1)}</td><td class="num"><input class="flt h2r" data-k="${esc(h2Kunci(r))}" inputmode="numeric" autocomplete="off" aria-label="Koreksi ${esc(r.item)}" value="${nilai(r) == null ? '' : nilai(r)}" style="width:90px;text-align:right"></td></tr>`).join('')}</tbody></table></div>${list.length > H2R.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2R.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2r="lagi">Tampilkan lagi</button></div>` : ''}</div>`;
   if (cari) { const i = $('#h2r-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 on('input', '#h2r-q', t => { H2R.q = t.value; H2R.limit = 200; paintH2R(); });
+on('change', '.h2r-cek', t => { H2R.pilih[t.checked ? 'add' : 'delete'](t.dataset.k); paintPilih(); });
+on('change', '#h2r-semua', t => { for (const r of h2rCocok()) H2R.pilih[t.checked ? 'add' : 'delete'](h2Kunci(r)); for (const c of $$('.h2r-cek')) c.checked = H2R.pilih.has(c.dataset.k); paintPilih(); });
+on('change', '#h2r-ke', t => { H2R.ke = +t.value; });
 on('input', '.h2r', inp => {
   const r = H2R.rows.find(x => h2Kunci(x) === inp.dataset.k); if (!r) return;
   const v = inp.value.trim(), salah = v !== '' && !/^\d+$/.test(v), fisik = v === '' ? null : +v;
@@ -1358,7 +1397,17 @@ on('input', '.h2r', inp => {
 on('click', '[data-h2r]', async b => {
   const aksi = b.dataset.h2r;
   if (aksi === 'lagi') { H2R.limit += 200; return paintH2R(); }
-  if (aksi === 'tutup') { H2R.tim = 0; H2R.ubah.clear(); return paintH2R(); }
+  if (aksi === 'tutup') { H2R.tim = 0; H2R.ubah.clear(); H2R.pilih.clear(); return paintH2R(); }
+  if (aksi === 'atur') {
+    const tim = H2R.tim, oleh = +$('#h2r-ke').value, rows = H2R.rows.filter(r => H2R.pilih.has(h2Kunci(r))).map(r => ({ bin: r.bin, item: r.item, temuan: r.temuan, n: r.n }));
+    if (!rows.length) return;
+    if (H2R.ubah.size) return toast('Simpan koreksi dulu, baru ubah penghitungnya.', 'err');
+    if (!(await confirmBox({ title: `${fmt(rows.length)} baris dihitung ulang oleh TIM ${oleh}?`, okText: 'Terapkan', msg: `Data TIM ${tim}. Angka yang sudah diisi tetap ada. Baris yang sudah terkunci terbuka lagi untuk tim penghitung yang baru.` }))) return;
+    b.disabled = true;
+    try { const j = await api('atur_item2', { tim, oleh, rows, nama: 'ADMIN' }, 120000); toast(`${fmt(j.diubah)} baris sekarang dihitung ulang oleh TIM ${oleh}` + (j.missing.length ? `; ${fmt(j.missing.length)} baris tidak ditemukan` : '')); }
+    catch (e) { toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); b.disabled = false; return; }
+    await muatH2R(tim, true); H2A.sibuk = false; return muatH2A();
+  }
   b.disabled = true;
   try {
     const j = await api('koreksi2', { tim: H2R.tim, rows: [...H2R.ubah.values()], nama: 'ADMIN' }, 120000);
@@ -1395,6 +1444,100 @@ async function aturH2(isi, pesan) {
   paintH2A();
 }
 on('change', '[data-pasang]', t => aturH2({ pasangan: { [t.dataset.pasang]: +t.value }, pic: { [t.dataset.pasang]: peran(+t.value).pic } }, 'Tim penghitung disimpan'));
+
+/* ---------- OPER BIN (admin): pindahkan BIN dari satu Tim ke Tim lain, beserta angkanya ---------- */
+const OP = { dari: 0, ke: 0, rows: [], kunci: null, rak: {}, sibuk: '', err: '', gagal: '', q: '', pilih: new Set(), log: null, total: 0 };
+const opRakKunci = bin => { const r = rakDari(bin); return OP.rak[r] || OP.rak[r.replace(/\d+$/, '')]; };
+function opBin() {
+  const m = new Map();
+  for (const r of OP.rows) { const bin = normT(r.bin); if (!bin) continue; const o = m.get(bin) || { bin, n: 0, isi: 0 }; o.n++; if (r.fisik != null) o.isi++; m.set(bin, o); }
+  return [...m.values()].sort((a, b) => urutBin(a.bin, b.bin));
+}
+const opCocok = () => { const q = normT(OP.q); return opBin().filter(o => !q || o.bin.includes(q)); };
+const opDipilih = () => opBin().filter(o => OP.pilih.has(o.bin) && !opRakKunci(o.bin));
+function vOper() {
+  view.innerHTML = '<div class="page-h"><div><h1>Oper BIN</h1><div class="muted">Pindahkan BIN dari satu Tim ke Tim lain. Angka yang sudah diisi ikut pindah.</div></div></div><div id="op"></div><div id="op-log"></div>';
+  paintOper(); paintOperLog();
+}
+function muatOper() {
+  if (proxyPending || perluMasuk() || !rkSambung()) return paintOper();
+  muatOperLog(); if (OP.dari) muatOperBin(); else paintOper();
+}
+async function muatOperBin() {
+  const dari = OP.dari;
+  Object.assign(OP, { rows: [], kunci: null, rak: {}, err: '', sibuk: `Memuat BIN TIM ${dari}…` }); paintOper();
+  try {
+    const j = await api('dataset', { tim: dari }, 90000); if (dari !== OP.dari) return;
+    Object.assign(OP, { rows: j.rows, kunci: j.kunci, rak: j.rak || {}, sibuk: '' });
+  } catch (e) { if (dari !== OP.dari) return; OP.sibuk = ''; OP.err = 'Gagal memuat: ' + e.message; }
+  paintOper();
+}
+async function muatOperLog() {
+  try { const j = await api('oper_riwayat', {}, 120000); OP.log = j.rows; OP.total = j.total; }
+  catch (e) { OP.log = null; OP.err = /Aksi tidak dikenal/.test(e.message) ? PERLU_195 : e.message; paintOper(); }
+  paintOperLog();
+}
+function paintOper() {
+  const el = $('#op'); if (!el) return;
+  if (!rkSambung()) { el.innerHTML = '<div class="card"><div class="card-b hint">' + (proxyPending ? 'Menyambung…' : 'Belum tersambung ke Google Sheet.') + '</div></div>'; return; }
+  const pilihTim = (id, nilai, kosong, kecuali) => `<select id="${id}"><option value="0">${kosong}</option>${Array.from({ length: TIM_MAX }, (_, i) => i + 1).filter(n => n !== kecuali).map(n => `<option value="${n}" ${n === nilai ? 'selected' : ''}>TIM ${n}</option>`).join('')}</select>`;
+  const terkunciH1 = OP.kunci && OP.kunci.terkunci;
+  const isi = !OP.dari ? '<div class="card-b hint">Pilih Tim asal untuk melihat daftar BIN-nya.</div>'
+    : OP.sibuk ? `<div class="card-b hint">${esc(OP.sibuk)}</div>`
+      : terkunciH1 ? `<div class="card-b"><span class="chip warn">Terkunci</span> TIM ${OP.dari} sudah Submit &amp; kunci hitungan 1. Buka kuncinya dulu di menu Hitungan 2.</div>`
+        : !OP.rows.length ? (OP.err ? '' : `<div class="card-b hint">TIM ${OP.dari} tidak punya baris.</div>`)
+          : `<div class="card-b"><input id="op-q" class="search flt" type="search" placeholder="Cari BIN…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(OP.q)}"></div><div id="op-list"></div>
+            <div class="card-b aksi-baris"><b id="op-n"></b><button type="button" class="btn pri" data-op="pindah"></button>${OP.gagal ? `<span class="hint bad">${esc(OP.gagal)}</span>` : ''}</div>`;
+  el.innerHTML = `<div class="card"><div class="card-b aksi-baris"><label>Dari ${pilihTim('op-dari', OP.dari, 'Pilih Tim asal', 0)}</label><label>Ke ${pilihTim('op-ke', OP.ke, 'Pilih Tim tujuan', OP.dari)}</label>${OP.dari ? '<button type="button" class="btn" data-op="muat" style="margin-left:auto">Muat ulang</button>' : ''}</div>${OP.err ? `<div class="card-b hint bad">${esc(OP.err)}</div>` : ''}${isi}</div>`;
+  paintOperList();
+}
+function paintOperList() {
+  const el = $('#op-list'); if (!el) return;
+  const list = opCocok();
+  el.innerHTML = list.length ? `<div class="op-list"><table class="tbl"><thead><tr><th><input type="checkbox" id="op-semua" aria-label="Pilih semua BIN yang tampil"></th><th>BIN</th><th class="num">BARIS</th><th class="num">SUDAH DIISI</th></tr></thead><tbody>${list.map(o => { const k = opRakKunci(o.bin); return `<tr><td><input type="checkbox" class="op-cek" data-bin="${esc(o.bin)}" aria-label="Pilih ${esc(o.bin)}" ${k ? 'disabled' : OP.pilih.has(o.bin) ? 'checked' : ''}></td><td><b>${esc(o.bin)}</b>${k ? ' <span class="chip warn">rak terkunci</span>' : ''}</td><td class="num">${fmt(o.n)}</td><td class="num">${fmt(o.isi)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card-b hint">Tidak ada BIN yang cocok.</div>';
+  paintOperPilih();
+}
+function paintOperPilih() {
+  const t = $('#op-n'), b = $('[data-op="pindah"]'); if (!t) return;
+  const sel = opDipilih(), baris = sel.reduce((n, o) => n + o.n, 0), bisa = opCocok().filter(o => !opRakKunci(o.bin)), semua = $('#op-semua');
+  t.textContent = `${fmt(sel.length)} BIN · ${fmt(baris)} baris dipilih`;
+  b.textContent = OP.ke ? `Pindahkan ke TIM ${OP.ke}` : 'Pindahkan'; b.disabled = !sel.length || !OP.ke;
+  if (semua) semua.checked = bisa.length > 0 && bisa.every(o => OP.pilih.has(o.bin));
+}
+function paintOperLog() {
+  const el = $('#op-log'); if (!el) return;
+  if (!OP.log) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Riwayat oper BIN</h3><span class="sub">${fmt(OP.total)} catatan, terbaru di atas</span></div>${OP.log.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>DARI</th><th>KE</th><th>BIN</th><th class="num">BARIS</th><th class="num">TERISI</th><th>OLEH</th></tr></thead><tbody>${OP.log.map(x => `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Dari">TIM ${x.dari}</td><td data-l="Ke">TIM ${x.ke}</td><td data-l="BIN">${esc(x.bin)}</td><td class="num" data-l="Baris">${fmt(x.baris)}</td><td class="num" data-l="Terisi">${fmt(x.terisi)}</td><td data-l="Oleh">${esc(x.oleh)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-b hint">Belum ada BIN yang dipindahkan.</div>'}</div>`;
+}
+on('change', '#op-dari', t => { OP.dari = +t.value; if (OP.ke === OP.dari) OP.ke = 0; OP.q = ''; OP.err = OP.gagal = ''; OP.pilih.clear(); if (OP.dari) muatOperBin(); else { OP.rows = []; paintOper(); } });
+on('change', '#op-ke', t => { OP.ke = +t.value; OP.gagal = ''; paintOper(); });
+on('input', '#op-q', t => { OP.q = t.value; paintOperList(); });
+on('change', '.op-cek', t => { OP.pilih[t.checked ? 'add' : 'delete'](t.dataset.bin); paintOperPilih(); });
+on('change', '#op-semua', t => { for (const o of opCocok()) if (!opRakKunci(o.bin)) OP.pilih[t.checked ? 'add' : 'delete'](o.bin); for (const c of $$('.op-cek')) if (!c.disabled) c.checked = OP.pilih.has(c.dataset.bin); paintOperPilih(); });
+/* perangkat admin yang memegang data Tim itu (untuk Rekap) ikut ditarik ulang */
+async function segarkanTim(tims) {
+  basiRekapItem();
+  if (!tims.some(sheetRows)) return;
+  await waitIdle(); if (syBusy) return;
+  syBusy = true;
+  try { await doPull(tims.filter(t => !perluPass(t))); } catch (e) { } finally { syBusy = false; syMsg = ''; paintSync(); }
+}
+on('click', '[data-op]', async b => {
+  if (b.dataset.op === 'muat') return muatOper();
+  const dari = OP.dari, ke = OP.ke, sel = opDipilih(); if (!sel.length || !ke || ke === dari) return;
+  const bins = sel.map(o => o.bin), baris = sel.reduce((n, o) => n + o.n, 0), terisi = sel.reduce((n, o) => n + o.isi, 0);
+  if (!(await confirmBox({ title: `Pindahkan ${fmt(bins.length)} BIN ke TIM ${ke}?`, okText: 'Pindahkan', msg: `<b>${esc(bins.slice(0, 40).join(', '))}${bins.length > 40 ? ', …' : ''}</b> (${fmt(baris)} baris, ${fmt(terisi)} sudah diisi) pindah dari TIM ${dari} ke TIM ${ke}.<p>Pastikan HP TIM ${dari} sudah <b>Tersimpan di Sheet</b>. Isian yang belum terkirim untuk BIN ini tidak ikut pindah.</p>` }))) return;
+  b.disabled = true; OP.gagal = '';
+  const tunggu = kotakTunggu('Memindahkan BIN…');
+  try {
+    await waitIdle(); await runSync('push', { silent: true });          // koreksi di perangkat ini masuk dulu
+    const j = await api('oper_bin', { dari, ke, bins, nama: 'ADMIN' }, 120000);
+    OP.pilih.clear(); toast(`${fmt(j.bin)} BIN (${fmt(j.baris)} baris) dipindahkan ke TIM ${ke}`);
+    await segarkanTim([dari, ke]);
+  } catch (e) { OP.gagal = e.message.replace(/^[A-Z0-9_]+: /, ''); toast(OP.gagal, 'err'); }
+  finally { tunggu.close(); }
+  muatOper();
+});
 
 /* ---------- 3. ITEM TEMUAN (bagian tersendiri: BIN · ITEM · CATEGORY · QTY FISIK) ---------- */
 function knownLists() {
@@ -2783,6 +2926,7 @@ async function sambung() {
   }
   if (ROUTE === 'rekap') { rerender(); muatRekap(); }                         // Rekap dibuka sebelum sambungan siap
   else if (ROUTE === 'atur2') { rerender(); muatH2A(); }
+  else if (ROUTE === 'oper') { rerender(); muatOper(); }
   else if (ROUTE === 'jam') { rerender(); muatRekap(); muatLog(); }
   else if (ROUTE === 'hitung2') { rerender(); muatH2(); }
   else if (ROUTE === 'hitung' || ROUTE === 'temuan') { redraw(true); paintKpis(); }
@@ -2874,13 +3018,14 @@ async function api(action, body = {}, ms = 60000) {
 
 /* --- kirim --- */
 function collect(tim, force) {
-  const items = [];
+  const items = [], kembar = new Map();     // nomor baris tiap BIN + ITEM, untuk baris kembar
+  for (const r of S.rows) if (r.tim === tim && !isTmn(r) && r.sr) { const k = r.bin + '|' + r.item; if (!kembar.has(k)) kembar.set(k, []); kembar.get(k).push(r.sr); }
   for (const r of S.rows) {
     if (r.tim !== tim || manualRow(r)) continue;
     if (!(needsSend(r) || (force && r.fisik != null))) continue;
     let p;
     if (isTmn(r)) p = { id: r.id, bin: r.bin, item: r.item, cat: r.cat, fisik: r.fisik, ts: r.ts || nowISO(), nama: r.nama || S.session.nama };
-    else { p = { bin: r.bin, item: r.item, fisik: r.fisik, status: ST_EX, nama: r.nama, ts: r.ts }; if (r.sr) p.r = r.sr; if (r.fisik == null) p.clear = true; }
+    else { p = { bin: r.bin, item: r.item, fisik: r.fisik, status: ST_EX, nama: r.nama, ts: r.ts }; if (r.sr) p.r = r.sr; if (r.fisik == null) p.clear = true; const sama = r.sr && kembar.get(r.bin + '|' + r.item); if (sama && sama.length > 1) p.n = sama.slice().sort((a, b) => a - b).indexOf(r.sr); }
     items.push({ k: isTmn(r) ? 't' : 'r', p, ref: r, v: r.v || 0, sent: r.fisik, known: r.sf });   // known = angka terakhir yang diketahui ada di sheet
   }
   return { items, hapus: S.tomb.filter(x => x.tim === tim).map(x => x.id) };
@@ -2929,6 +3074,7 @@ async function doPush(force) {
       }
       applyPush(tim, part, hapus, res, sum); touch(true);
       if (res.rak && res.rak.length && !sum.kunci.includes(tim)) sum.kunci.push(tim);   // tarik: rak terkunci terbaca, isiannya diberitahukan
+      if (res.dioper && res.dioper.length && !sum.kunci.includes(tim)) sum.kunci.push(tim);   // tarik: BIN yang dioper dikeluarkan dari daftar
     }
   }
   const t = [];
@@ -2995,7 +3141,7 @@ function ambilBersama(tims) {
   return hasil;
 }
 async function doPull(tims) {
-  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, gone: 0, empty: [], skip: [], reset: [], lost: [], ditolak: [] };
+  const all = tims.length > 1, sum = { done: 0, added: 0, upd: 0, orphan: 0, dropped: 0, tmNew: 0, gone: 0, empty: [], skip: [], reset: [], lost: [], ditolak: [], dioper: [] };
   const muatan = all ? ambilBersama(tims) : null;
   for (const tim of tims) {
     syMsg = `Mengambil dataset TIM ${tim}…`; paintSync();
@@ -3010,6 +3156,7 @@ async function doPull(tims) {
     if (ver) { S.ver[tim] = ver; touch(); }
     if (res.kunci) S.kunci[tim] = res.kunci; else delete S.kunci[tim];
     if (res.rak) S.rak[tim] = res.rak; else delete S.rak[tim];
+    if (res.dioper) buangDioper(tim, res.dioper, sum.dioper);
     if (dikunci(tim)) buangTertunda(tim, sum.ditolak); else buangRak(tim, sum.ditolak);
     if (!res.rows.length) { sum.empty.push(tim); continue; }
     if (S.demo) {
@@ -3021,6 +3168,7 @@ async function doPull(tims) {
   if (sum.done && !S.petugas.length) await loadPetugas();
   if (all) rkInfo = { at: Date.now(), skip: sum.skip };
   if (sum.ditolak.length) kunciNotice(sum.ditolak);
+  if (sum.dioper.length) operNotice(sum.dioper);
   const t = [];
   if (sum.added) t.push(`${fmt(sum.added)} baris baru`);
   if (sum.upd) t.push(`${fmt(sum.upd)} isian diperbarui`);

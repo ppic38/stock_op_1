@@ -68,9 +68,15 @@ Hitungan 2 ada di dalam Stock Opname: Tim, anggota, PIC, dan password sama. Data
 4. Tim membuka menu **Hitungan 2** di Stock Opname. Yang muncul hanya baris selisih Tim itu. Angka sistem dan hitungan 1 tidak ditampilkan.
 5. Isi semua baris (0 bila barangnya tidak ada). Rak yang semua barisnya sudah terisi bisa dikunci (tab `KUNCI RAK HITUNGAN 2`, terpisah dari kunci rak hitungan 1). Terakhir **Submit & kunci hitungan 2**.
 6. Tab TIM tetap berisi hitungan 1. Angka akhir (rekap dan tab PIC) = `HITUNG 2` bila ada, selain itu QTY FISIK. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal.
-7. Menu admin **Hitungan 2**: buka kunci / kunci lagi, status tiap Tim, **Dihitung ulang oleh** (bawaan Tim itu sendiri, bisa diganti Tim lain), PIC hitungan 2, **Lihat** untuk mengoreksi, **Buka kunci** per Tim, dan buka kunci rak. Admin juga bisa membuka Tim dan langsung mengoreksi hitungan 1. Perubahan admin sesudah dikunci dicatat di tab `KOREKSI`; status submit di tab `KUNCI HITUNG`.
+7. Menu admin **Hitungan 2**: buka kunci / kunci lagi, status tiap Tim, **Dihitung ulang oleh** (bawaan Tim itu sendiri, bisa diganti Tim lain), PIC hitungan 2, **Per item** untuk membagi penghitung per baris dan mengoreksi, **Buka kunci** per Tim, dan buka kunci rak. Admin juga bisa membuka Tim dan langsung mengoreksi hitungan 1. Perubahan admin sesudah dikunci dicatat di tab `KOREKSI`; status submit di tab `KUNCI HITUNG`.
 
 Koreksi admin dan menu kunci hanya ada bila login diaktifkan di Vercel. Perlu `Code.gs` versi 1.9.
+
+## Penghitung per item dan Oper BIN (versi 1.9.5)
+
+- **Penghitung Hitungan 2 per item**: menu admin **Hitungan 2** → **Per item** pada satu Tim → centang baris (bisa dicari per BIN atau item) → pilih Tim penghitung → **Terapkan**. Baris lain tetap dihitung Tim bawaan. Tim yang ditunjuk melihat kartu "Selisih milik TIM n" berisi baris itu saja, mengunci rak dan submit bagiannya sendiri. Baris yang sudah terkunci lalu dipindah penghitungnya terbuka lagi untuk Tim baru; angkanya tetap. Disimpan di kolom tambahan tab `HITUNGAN 2`.
+- **Oper BIN** (admin): pilih Tim asal, Tim tujuan, dan BIN-nya. Semua baris BIN itu, beserta angka, nama, dan jamnya, pindah dari tab TIM asal ke tab TIM tujuan, dan tercatat di tab `OPER BIN`. Ditolak bila salah satu Tim sudah submit hitungan 1, rak terkait sedang dikunci, atau BIN itu sudah punya hasil hitungan 2. Isian yang belum terkirim dari HP Tim asal tidak ikut pindah; HP itu menampilkan daftarnya untuk diketik ulang.
+- Mengupload ulang dataset dengan pembagian per Blok mengembalikan BIN ke pembagian awal.
 
 ## Password Tim, kunci per rak, dan jam input (versi 1.7)
 
