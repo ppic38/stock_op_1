@@ -177,6 +177,9 @@ th.h-qty span{float:right}
 .ri-min{color:var(--bad);font-weight:700}.ri-plus{color:var(--ok);font-weight:700}
 .seg.ri-seg{display:flex;flex-wrap:wrap;max-width:none}.seg.ri-seg button{flex:1 1 auto}
 .ri-cat-m{display:none}
+.sl-tbl{font-size:13px}.sl-tbl .sl-item{overflow-wrap:anywhere}.sl-m{display:none}
+.sl-saring{display:flex;flex-wrap:wrap;gap:8px}.sl-saring select{width:auto}.sl-saring input{flex:1 1 220px;width:auto}
+@media (max-width:720px){.sl-tbl .sl-l{display:none}.sl-tbl .sl-m{display:block}.tbl.sl-tbl th,.tbl.sl-tbl td{padding-left:8px;padding-right:8px}}
 @media (max-width:640px){.pb-gulir .tbl.ri-tbl{min-width:0;font-size:12.5px}.ri-tbl .ri-cat{display:none}.ri-tbl .ri-cat-m{display:block}.pb-gulir .tbl.ri-tbl th,.pb-gulir .tbl.ri-tbl td{padding-left:6px;padding-right:6px}}
 .pb-gulir{max-height:46vh}.pb-gulir .tbl{min-width:560px;font-size:13px}
 .m-h{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
@@ -877,6 +880,21 @@ function rakList(tim) {
   }
   return [...m.values()].sort((a, b) => urutBin(a.rak, b.rak));
 }
+/* kotak filter (BIN, item, kategori) hanya menawarkan isi rak yang sedang dipilih */
+const barisSaring = tim => { const l = dataRows(tim); return UI.rak ? l.filter(r => rakDari(r.bin) === UI.rak) : l; };
+function paintKategori() {
+  const sel = $('#cat'); if (!sel) return;
+  const cats = [...new Set(barisSaring(S.session.tim).map(r => r.cat).filter(Boolean))].sort();
+  if (UI.cat && !cats.includes(UI.cat)) UI.cat = '';
+  sel.innerHTML = '<option value="">Semua kategori</option>' + cats.map(c => `<option ${UI.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+/* pindah rak: isian BIN/item yang tidak ada di rak itu dikosongkan, supaya daftarnya tidak jadi kosong */
+function rapikanSaring(semua, dipilih, o, kotakBin, kotakItem) {
+  for (const [k, cocok, kotak] of [['bin', cocokBin, kotakBin], ['item', cocokItem, kotakItem]]) {
+    const pas = cocok(semua, normT(o[k]));
+    if (pas && !dipilih.some(pas)) { o[k] = ''; const el = $(kotak); if (el) el.value = ''; }
+  }
+}
 function paintRak() {
   const el = $('#rakbar'); if (!el) return;
   const t = S.session.tim, list = scriptRak && !S.demo ? rakList(t) : [];
@@ -922,8 +940,7 @@ function renderTable() {
   $('#tfoot').innerHTML = f.length ? `<span>Menampilkan ${fmt(part.length)} dari ${fmt(f.length)} baris${f.length !== list.length ? ` (TIM ${S.session.tim} total ${fmt(list.length)})` : ''}</span>${more > 0 ? `<button class="btn sm" data-act="more">Tampilkan ${fmt(Math.min(300, more))} lagi</button>` : ''}` : `<span>Tidak ada baris yang cocok dengan filter.</span>`;
 }
 function vHitung() {
-  const tim = S.session.tim, list = dataRows(tim), cats = [...new Set(list.map(r => r.cat).filter(Boolean))].sort();
-  if (UI.cat && !cats.includes(UI.cat)) UI.cat = '';
+  const tim = S.session.tim, list = dataRows(tim);
   if (UI.rak && !rowsOf(tim).some(r => rakDari(r.bin) === UI.rak)) UI.rak = '';
   if (!['all', 'belum', 'isi'].includes(UI.f)) UI.f = 'all';
   view.innerHTML = `${headHTML()}
@@ -935,21 +952,21 @@ function vHitung() {
   <div class="toolbar" ${list.length ? '' : 'hidden'}>
     <div class="ff"><input id="fbin" class="flt" type="search" placeholder="Semua BIN" aria-label="Filter BIN" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(UI.bin)}"></div>
     <div class="ff ff-kanan"><input id="fitem" class="flt" type="search" placeholder="Semua item" aria-label="Filter item" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(UI.item)}"></div>
-    <select id="cat" aria-label="Kategori"><option value="">Semua kategori</option>${cats.map(c => `<option ${UI.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <select id="cat" aria-label="Kategori"></select>
     <select id="f" aria-label="Filter"><option value="all">Semua baris</option><option value="belum">Belum diisi</option><option value="isi">Sudah diisi</option></select>
     <span class="sp"></span>
     <label class="kp"><input type="checkbox" id="kp" ${S.keypad ? 'checked' : ''}> Keypad angka</label>
     ${isAdmin() ? '<button class="btn" data-act="export">Salin / Export</button>' : ''}</div>
   <div class="card" ${list.length ? '' : 'hidden'}><table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY FISIK <span>TOTAL</span></th></tr></thead><tbody id="tb"></tbody></table><div class="tfoot" id="tfoot"></div></div>`;
-  if ($('#f')) $('#f').value = UI.f; paintKpis(); if (list.length) { pasangFilter(); renderTable(); }
+  if ($('#f')) $('#f').value = UI.f; paintKategori(); paintKpis(); if (list.length) { pasangFilter(); renderTable(); }
 }
 /* pilihan untuk kotak filter diambil dari dataset Tim; daftar item mengikuti BIN dan kategori yang sedang dipilih */
 function pasangFilter() {
   const tim = S.session.tim, unik = a => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'id', { numeric: true }));
   const pakai = k => v => { UI[k] = v; UI.limit = 300; renderTable(); };
-  attachSuggest($('#fbin'), () => unik(dataRows(tim).map(r => r.bin)), { grid: true, onPick: pakai('bin') });
+  attachSuggest($('#fbin'), () => unik(barisSaring(tim).map(r => r.bin)), { grid: true, onPick: pakai('bin') });
   attachSuggest($('#fitem'), () => {
-    const list = dataRows(tim), bin = cocokBin(list, normT(UI.bin));
+    const list = barisSaring(tim), bin = cocokBin(dataRows(tim), normT(UI.bin));
     return unik(list.filter(r => (!bin || bin(r)) && (!UI.cat || r.cat === UI.cat)).map(r => r.item));
   }, { onPick: pakai('item') });
 }
@@ -1024,6 +1041,12 @@ const h2Tertunda = () => h2Semua().reduce((n, s) => n + s.rows.filter(r => r.dir
 const h2Terbuka = s => s.terkunci && !s.terkunci2;                                      // boleh diisi Tim penghitung
 const h2Bisa = (s, r) => h2Terbuka(s) && P2.buka !== false && !r.kunci && !(s.rak || {})[rakDari(r.bin)];
 const h2Baris = () => ((S.h2[S.session.tim] || {}).sasaran || []).flatMap(x => x.rows);
+/* pilihan filter mengikuti rak yang sedang dipilih (H2.rak = 'tim|rak') */
+function h2RakBaris() {
+  const [t, rak] = H2.rak.split('|'), x = t && ((S.h2[S.session.tim] || {}).sasaran || []).find(y => y.tim === +t);
+  return x ? { semua: x.rows, dipilih: x.rows.filter(r => rakDari(r.bin) === rak) } : null;
+}
+const h2Pilihan = () => { const x = h2RakBaris(); return x ? x.dipilih : h2Baris(); };
 const h2BisaKirim = () => P2.buka !== false && Object.entries(S.h2).some(([t, d]) => !perluPass(+t) && d.sasaran.some(s => h2Terbuka(s) && s.rows.some(r => r.dirty)));
 const PERLU_16 = 'Apps Script di Google perlu diperbarui ke versi 1.6 (tempel Code.gs, lalu Deploy versi baru).';
 const jam = w => esc(String(w).slice(11, 16));
@@ -1049,7 +1072,11 @@ on('click', '[data-kunci]', async (b) => {
   finally { if (tunggu) tunggu.close(); b.disabled = false; }
 });
 
-on('click', '[data-rak]', b => { UI.rak = UI.rak === b.dataset.rak ? '' : b.dataset.rak; UI.limit = 300; paintRak(); renderTable(); });
+on('click', '[data-rak]', b => {
+  UI.rak = UI.rak === b.dataset.rak ? '' : b.dataset.rak; UI.limit = 300;
+  rapikanSaring(dataRows(S.session.tim), barisSaring(S.session.tim), UI, '#fbin', '#fitem');
+  paintKategori(); paintRak(); renderTable();
+});
 on('click', '[data-rak-kunci]', async b => {
   const tim = S.session.tim, rak = b.dataset.rakKunci; b.disabled = true;
   let tunggu = null;
@@ -1194,9 +1221,9 @@ function vHitung2() {
   <div id="h2-body"></div>`;
   $('#h2f').value = H2.f;
   const pakai = k => v => { H2[k] = v; H2.limit = 300; paintH2(); };
-  attachSuggest($('#h2bin'), () => unik(h2Baris().map(r => r.bin)), { grid: true, onPick: pakai('bin') });
+  attachSuggest($('#h2bin'), () => unik(h2Pilihan().map(r => r.bin)), { grid: true, onPick: pakai('bin') });
   attachSuggest($('#h2item'), () => {
-    const list = h2Baris(), bin = cocokBin(list, normT(H2.bin));
+    const list = h2Pilihan(), bin = cocokBin(h2Baris(), normT(H2.bin));
     return unik(list.filter(r => (!bin || bin(r)) && (!H2.cat || r.cat === H2.cat)).map(r => r.item));
   }, { onPick: pakai('item') });
   paintH2();
@@ -1248,7 +1275,7 @@ function paintH2() {
   const rows = h2Baris(), ada = !tutupP2 && rows.length > 0;
   $('#h2-saring').hidden = !ada;
   $('#h2-atas').innerHTML = ada ? h2KpiHTML() : '';
-  const cats = [...new Set(rows.map(r => r.cat).filter(Boolean))].sort(), sel = $('#h2cat');
+  const cats = [...new Set(h2Pilihan().map(r => r.cat).filter(Boolean))].sort(), sel = $('#h2cat');
   if (H2.cat && rows.length && !cats.includes(H2.cat)) H2.cat = '';
   sel.innerHTML = '<option value="">Semua kategori</option>' + cats.map(c => `<option ${H2.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
   const bagian = tutupP2 || !d ? '' : d.sasaran.map(s => {
@@ -1294,7 +1321,11 @@ on('change', '#h2f', t => { H2.f = t.value; H2.limit = 300; paintH2(); });
 on('change', '#h2cat', t => { H2.cat = t.value; H2.limit = 300; paintH2(); });
 on('input', '#h2bin', t => { H2.bin = t.value; H2.limit = 300; paintH2(); });
 on('input', '#h2item', t => { H2.item = t.value; H2.limit = 300; paintH2(); });
-on('click', '[data-h2rak]', b => { H2.rak = H2.rak === b.dataset.h2rak ? '' : b.dataset.h2rak; H2.limit = 300; paintH2(); });
+on('click', '[data-h2rak]', b => {
+  H2.rak = H2.rak === b.dataset.h2rak ? '' : b.dataset.h2rak; H2.limit = 300;
+  const x = h2RakBaris(); if (x) rapikanSaring(x.semua, x.dipilih, H2, '#h2bin', '#h2item');
+  paintH2();
+});
 /* tunggu sampai isian hitungan 2 di perangkat ini sudah ada di Sheet */
 async function h2Kirimkan() {
   clearTimeout(h2Timer); H2.gagal = '';
@@ -1786,7 +1817,56 @@ function selPetugas(t, s) {
   if (!p.pic) return s.names.length ? esc(s.names.join(', ')) : '<span class="faint">–</span>';
   return `<b>${esc(p.pic)}</b> <small class="muted">PIC</small>${p.hitung ? `<br><small class="muted">Penghitung: ${esc(p.hitung)}</small>` : ''}`;
 }
+/* selisih per BIN: angka akhir (hitungan 2 bila ada, kalau tidak hitungan 1) dibanding QTY SISTEM barisnya.
+   Baris kosong baru dihitung 0 sesudah Tim itu submit, sama seperti aturan Hitungan 2. */
+const SL = { tim: 0, jenis: 'semua', q: '', limit: 200 };
+function daftarSelisih() {
+  const out = [];
+  for (let t = 1; t <= TIM_MAX; t++) for (const r of rowsOf(t)) {
+    const temuan = isTmn(r), kosong = akhir(r) == null;
+    if (kosong && (temuan || !terkunci(t))) continue;
+    const sis = temuan ? 0 : r.sis || 0, sel = (kosong ? 0 : akhir(r)) - sis;
+    if (sel) out.push({ tim: t, bin: r.bin, item: r.item, cat: r.cat, sis, h1: r.fisik, h2: r.h2, sel, temuan, kosong });
+  }
+  return out.sort((a, b) => urutBin(a.bin, b.bin) || a.item.localeCompare(b.item));
+}
+function slSaring(a) {
+  const kata = normT(SL.q).split(' ').filter(Boolean);
+  return a.filter(x => (!SL.tim || x.tim === SL.tim) && (SL.jenis === 'semua' || (SL.jenis === 'kurang') === (x.sel < 0)) && kata.every(k => (x.bin + ' ' + x.item + ' ' + x.cat).includes(k)));
+}
+function slTabel(semua = daftarSelisih()) {
+  const el = $('#sl-tabel'); if (!el) return;
+  const a = slSaring(semua), angka = n => n == null ? '<span class="faint">–</span>' : fmt(n);
+  el.innerHTML = a.length ? `<table class="tbl sl-tbl"><thead><tr><th>BIN</th><th class="sl-l">TIM</th><th>ITEM</th><th class="num sl-l">QTY SISTEM</th><th class="num sl-l">HITUNG 1</th><th class="num sl-l">HITUNG 2</th><th class="num">SELISIH</th></tr></thead><tbody>${a.slice(0, SL.limit).map(x => { const p = peran(x.tim); return `<tr><td class="mono b">${esc(x.bin)}</td><td class="sl-l"><b>TIM ${x.tim}</b>${p.pic ? `<br><small class="muted">${esc(p.pic)}</small>` : ''}</td><td class="sl-item">${esc(x.item)}${x.temuan ? ' <span class="chip info">temuan</span>' : ''}${x.kosong ? ' <span class="chip">tidak diisi</span>' : ''}<small class="sl-m muted">TIM ${x.tim}${p.pic ? ' · ' + esc(p.pic) : ''}<br>sistem ${fmt(x.sis)} · hitung ${fmt(x.h2 ?? x.h1 ?? 0)}${x.h2 != null ? ' (ke-2)' : ''}</small></td><td class="num sl-l">${fmt(x.sis)}</td><td class="num sl-l">${angka(x.h1)}</td><td class="num sl-l">${angka(x.h2)}</td><td class="num ${x.sel < 0 ? 'ri-min' : 'ri-plus'}">${tanda(x.sel)}</td></tr>`; }).join('')}</tbody></table>${a.length > SL.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(SL.limit)} dari ${fmt(a.length)} baris</span><button type="button" class="btn sm" data-sl="lagi">Tampilkan lagi</button></div>` : ''}`
+    : `<div class="card-b hint">${semua.length ? 'Tidak ada baris yang cocok dengan saringan.' : 'Belum ada selisih.'}</div>`;
+}
+function paintSL() {
+  const el = $('#sl-body'); if (!el) return;
+  const semua = daftarSelisih(), per = new Map();
+  for (const x of semua) per.set(x.tim, (per.get(x.tim) || 0) + 1);
+  const dasar = SL.tim ? semua.filter(x => x.tim === SL.tim) : semua;
+  const jumlah = syarat => dasar.filter(syarat).reduce((n, x) => n + x.sel, 0);
+  const tab = (k, label, n) => `<button type="button" data-sl="${k}" class="${SL.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
+  const pilihan = [...new Set([...per.keys(), ...(SL.tim ? [SL.tim] : [])])].sort((a, b) => a - b);
+  el.innerHTML = `<div class="card-b"><div class="muted">Dibandingkan dengan QTY SISTEM tiap BIN. Angka hitungan 2 dipakai bila sudah ada. Baris kosong baru dihitung 0 sesudah Tim itu submit.</div>
+    <div class="kpis"><div class="kpi"><div class="l">BIN ada selisih</div><div class="v">${fmt(new Set(dasar.map(x => x.bin)).size)}</div></div><div class="kpi"><div class="l">Baris selisih</div><div class="v">${fmt(dasar.length)}</div></div><div class="kpi"><div class="l">Kurang</div><div class="v ri-min">${fmt(jumlah(x => x.sel < 0))}</div></div><div class="kpi"><div class="l">Lebih</div><div class="v ri-plus">${tanda(jumlah(x => x.sel > 0))}</div></div></div>
+    <div class="seg ri-seg">${tab('semua', 'Semua', dasar.length)}${tab('kurang', 'Kurang', dasar.filter(x => x.sel < 0).length)}${tab('lebih', 'Lebih', dasar.filter(x => x.sel > 0).length)}</div>
+    <div class="sl-saring"><select id="sl-tim" aria-label="Tim"><option value="0">Semua Tim</option>${pilihan.map(t => `<option value="${t}" ${SL.tim === t ? 'selected' : ''}>TIM ${t} · ${fmt(per.get(t) || 0)} baris</option>`).join('')}</select><input id="sl-q" class="flt" type="search" placeholder="Cari BIN atau item…" value="${esc(SL.q)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div></div><div id="sl-tabel"></div>`;
+  slTabel(semua);
+}
+function slExcel() {
+  const a = slSaring(daftarSelisih()); if (!a.length) return toast('Tidak ada selisih untuk diunduh', 'info');
+  saveBlob('GRAND-SO-DC-2026-SELISIH-BIN-' + stamp() + '.xlsx', buatXlsx([
+    { name: 'SELISIH PER BIN', rows: [['BIN', 'ITEM', 'CATEGORY', 'TIM', 'PIC', 'PENGHITUNG', 'QTY SISTEM', 'HITUNG 1', 'HITUNG 2', 'SELISIH', 'KETERANGAN'], ...a.map(x => { const p = peran(x.tim); return [x.bin, x.item, x.cat, 'TIM ' + x.tim, p.pic || '', p.hitung || '', x.sis, x.h1 ?? '', x.h2 ?? '', x.sel, [x.temuan ? 'item temuan' : '', x.kosong ? 'tidak diisi, dihitung 0' : ''].filter(Boolean).join('; ')]; })], widths: [10, 48, 22, 9, 24, 24, 12, 10, 10, 10, 26], input: [], lists: [] }
+  ]));
+  toast(fmt(a.length) + ' baris diexport');
+}
+on('change', '#sl-tim', t => { SL.tim = +t.value; SL.limit = 200; paintSL(); });
+on('input', '#sl-q', t => { SL.q = t.value; SL.limit = 200; slTabel(); });
+on('click', '[data-sl]', b => { if (b.dataset.sl === 'lagi') SL.limit += 200; else { SL.jenis = b.dataset.sl; SL.limit = 200; } paintSL(); });
+on('click', '#sl-xlsx', () => slExcel());
 function vRekap() {
+  const cariSL = document.activeElement && document.activeElement.id === 'sl-q';
   const tunggu = proxyPending || rkState === 'muat' ? 'disabled' : '';
   const trs = [], tot = { n: 0, filled: 0, fis: 0, tmn: 0, tmnQty: 0 };
   for (let t = 1; t <= TIM_MAX; t++) {
@@ -1799,7 +1879,10 @@ function vRekap() {
   <div class="kpi ${tot.n - tot.filled ? 'k-warn' : 'k-ok'}"><div class="l">Belum diisi</div><div class="v">${fmt(tot.n - tot.filled)}</div><div class="s">${pct}% selesai</div></div>
   <div class="kpi"><div class="l">Item temuan</div><div class="v">${fmt(tot.tmn)}</div><div class="s">${fmt(tot.tmnQty)} pcs</div></div></div>
   <div class="card"><div class="card-h"><h3>Per Tim</h3><div class="r"><label class="kp"><input type="checkbox" id="rk-only" ${UI.onlyFilled ? 'checked' : ''}> Hanya baris terisi</label><button class="btn" data-rk="copy" ${tunggu}>Salin semua Tim</button><button class="btn pri" data-rk="csv" ${tunggu}>Unduh CSV semua Tim</button></div></div>
-  <div class="scroll"><table class="tbl" style="min-width:820px"><thead><tr><th>TIM</th><th>Petugas</th><th class="num">Baris</th><th class="num">Terisi</th><th>Progress</th><th class="num">Σ QTY FISIK</th><th class="num">Item temuan</th><th class="num">QTY temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>`;
+  <div class="scroll"><table class="tbl" style="min-width:820px"><thead><tr><th>TIM</th><th>Petugas</th><th class="num">Baris</th><th class="num">Terisi</th><th>Progress</th><th class="num">Σ QTY FISIK</th><th class="num">Item temuan</th><th class="num">QTY temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Selisih per BIN</h3><div class="r"><button type="button" class="btn sm" id="sl-xlsx" ${tunggu}>Unduh Excel</button></div></div><div id="sl-body"></div></div>`;
+  paintSL();
+  if (cariSL) { const q = $('#sl-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 /* ---------- RIWAYAT (admin): jam berapa tiap Tim mengisi, dan apa saja yang dihapus ---------- */
 const JAM = { tim: 0, q: '', rak: '', jam: '', limit: 300, h2: [], h2Tim: 0, h2Err: '',
