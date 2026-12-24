@@ -177,9 +177,11 @@ th.h-qty span{float:right}
 .ri-min{color:var(--bad);font-weight:700}.ri-plus{color:var(--ok);font-weight:700}
 .seg.ri-seg{display:flex;flex-wrap:wrap;max-width:none}.seg.ri-seg button{flex:1 1 auto}
 .ri-cat-m{display:none}
-.sl-tbl{font-size:13px}.sl-tbl .sl-item{overflow-wrap:anywhere}.sl-m{display:none}
-.sl-saring{display:flex;flex-wrap:wrap;gap:8px}.sl-saring select{width:auto}.sl-saring input{flex:1 1 220px;width:auto}
-@media (max-width:720px){.sl-tbl .sl-l{display:none}.sl-tbl .sl-m{display:block}.tbl.sl-tbl th,.tbl.sl-tbl td{padding-left:8px;padding-right:8px}}
+.sl-tbl{font-size:13px}.tbl.sl-tbl td{vertical-align:top}.sl-tbl .sl-item{overflow-wrap:anywhere}.sl-tbl .sl-wbin{width:42%}
+.sl-bins{display:flex;flex-wrap:wrap;gap:4px}.sl-bins details{flex-basis:100%}.sl-bins summary{cursor:pointer;color:var(--muted);font-size:12px;margin:2px 0 4px}
+.sl-bin{display:inline-block;padding:2px 8px;border-radius:8px;background:#f1f5f9;color:var(--muted);font-size:11.5px;white-space:nowrap}.sl-bin.isi{background:var(--ok-bg);color:var(--ink)}.sl-bin b{color:var(--ink)}
+.sl-saring{display:flex;flex-wrap:wrap;gap:8px}.sl-saring select{width:auto}.sl-saring input{flex:1 1 220px;width:auto}.sl-lengkap{display:inline-flex;align-items:center;gap:8px;margin-top:10px}
+@media (max-width:860px){.sl-tbl thead{display:none}.sl-tbl,.sl-tbl tbody{display:block}.sl-tbl tr{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 8px;padding:11px 12px;border-bottom:1px solid #e2e8f0}.tbl.sl-tbl td{display:block;padding:0;border:0;width:auto;min-width:0;text-align:left}.tbl.sl-tbl td.sl-item,.tbl.sl-tbl td.sl-wbin{grid-column:1/-1}.tbl.sl-tbl td.num::before{content:attr(data-l);display:block;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}}
 @media (max-width:640px){.pb-gulir .tbl.ri-tbl{min-width:0;font-size:12.5px}.ri-tbl .ri-cat{display:none}.ri-tbl .ri-cat-m{display:block}.pb-gulir .tbl.ri-tbl th,.pb-gulir .tbl.ri-tbl td{padding-left:6px;padding-right:6px}}
 .pb-gulir{max-height:46vh}.pb-gulir .tbl{min-width:560px;font-size:13px}
 .m-h{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
@@ -1798,6 +1800,7 @@ async function muatRekap() {
   if (rkState === 'muat' || !rkSambung()) return;
   rkState = 'muat'; if (ROUTE === 'rekap' || ROUTE === 'jam') rerender();
   const mulai = Date.now();
+  if (ROUTE === 'rekap') { stokErr = ''; muatStok().then(paintSL); }
   await runSync('pullall', { silent: true, keep: true, quiet: true });
   rkState = rkInfo && rkInfo.at >= mulai ? 'ok' : 'gagal'; rkErr = rkState === 'gagal' ? syErr : '';
   if (ROUTE === 'rekap' || ROUTE === 'jam') rerender();
@@ -1817,53 +1820,98 @@ function selPetugas(t, s) {
   if (!p.pic) return s.names.length ? esc(s.names.join(', ')) : '<span class="faint">–</span>';
   return `<b>${esc(p.pic)}</b> <small class="muted">PIC</small>${p.hitung ? `<br><small class="muted">Penghitung: ${esc(p.hitung)}</small>` : ''}`;
 }
-/* selisih per BIN: angka akhir (hitungan 2 bila ada, kalau tidak hitungan 1) dibanding QTY SISTEM barisnya.
-   Baris kosong baru dihitung 0 sesudah Tim itu submit, sama seperti aturan Hitungan 2. */
-const SL = { tim: 0, jenis: 'semua', q: '', limit: 200 };
+/* selisih per item: QTY SISTEM dari Inventory Summary (tab QTY SISTEM), hitungan = jumlah semua BIN semua Tim.
+   Angka tiap BIN: hitungan 2 bila ada, kalau tidak hitungan 1. Baris kosong baru dianggap 0 sesudah Tim itu submit. */
+const SL = { tim: 0, jenis: 'semua', lengkap: false, q: '', limit: 100 };
+const slStok = () => STOK && STOK.map.size ? STOK.map : null;
 function daftarSelisih() {
-  const out = [];
+  const stok = slStok(), peta = new Map(), out = [];
+  if (!stok) return out;
   for (let t = 1; t <= TIM_MAX; t++) for (const r of rowsOf(t)) {
-    const temuan = isTmn(r), kosong = akhir(r) == null;
-    if (kosong && (temuan || !terkunci(t))) continue;
-    const sis = temuan ? 0 : r.sis || 0, sel = (kosong ? 0 : akhir(r)) - sis;
-    if (sel) out.push({ tim: t, bin: r.bin, item: r.item, cat: r.cat, sis, h1: r.fisik, h2: r.h2, sel, temuan, kosong });
+    const n = normT(r.item); if (!n) continue;
+    let x = peta.get(n); if (!x) peta.set(n, x = { item: n, cat: r.cat, h1: 0, total: 0, ulang: false, semua: new Set(), belum: new Set(), bin: [] });
+    const temuan = isTmn(r), nilai = akhir(r), nol = nilai == null && !temuan && terkunci(t), isi = nilai ?? (nol ? 0 : null);
+    if (!temuan) { x.semua.add(r.bin); if (isi == null) x.belum.add(r.bin); }
+    x.h1 += r.fisik || 0; x.total += nilai || 0; if (r.h2 != null) x.ulang = true;
+    x.bin.push({ bin: r.bin, tim: t, h1: r.fisik, h2: r.h2, isi, temuan });
   }
-  return out.sort((a, b) => urutBin(a.bin, b.bin) || a.item.localeCompare(b.item));
+  for (const x of peta.values()) {
+    if (!x.bin.some(b => b.isi != null)) continue;                       // belum ada BIN yang dihitung
+    const s = stok.get(x.item);
+    x.sis = s ? s.qty : 0; x.tanpaStok = !s; if (s && s.cat) x.cat = s.cat;
+    x.sel = x.total - x.sis; if (!x.sel) continue;
+    x.bin.sort((a, b) => (a.isi == null) - (b.isi == null) || urutBin(a.bin, b.bin));       // yang sudah dihitung di depan
+    out.push(x);
+  }
+  return out.sort((a, b) => a.item.localeCompare(b.item));
 }
 function slSaring(a) {
   const kata = normT(SL.q).split(' ').filter(Boolean);
-  return a.filter(x => (!SL.tim || x.tim === SL.tim) && (SL.jenis === 'semua' || (SL.jenis === 'kurang') === (x.sel < 0)) && kata.every(k => (x.bin + ' ' + x.item + ' ' + x.cat).includes(k)));
+  return a.filter(x => {
+    if (SL.tim && !x.bin.some(b => b.tim === SL.tim)) return false;
+    if (SL.jenis !== 'semua' && (SL.jenis === 'kurang') !== (x.sel < 0)) return false;
+    if (SL.lengkap && x.belum.size) return false;
+    const teks = x.item + ' ' + x.cat + ' ' + x.bin.map(b => b.bin).join(' ');
+    return kata.every(k => teks.includes(k));
+  });
+}
+const slHasil = b => (b.isi == null ? 'belum' : fmt(b.isi)) + (b.temuan ? ' temuan' : '') + (b.h2 != null ? ' (hitung 2)' : '');
+const slCip = b => { const p = peran(b.tim); return `<span class="sl-bin${b.isi == null ? '' : ' isi'}"${p.pic ? ` title="PIC ${esc(p.pic)}"` : ''}><b>${esc(b.bin)}</b> TIM ${b.tim} · ${slHasil(b)}</span>`; };
+function slBins(list) {
+  const MAKS = 10;
+  return `<div class="sl-bins">${list.slice(0, MAKS).map(slCip).join('')}${list.length > MAKS ? `<details><summary>${fmt(list.length - MAKS)} BIN lagi</summary><div class="sl-bins">${list.slice(MAKS).map(slCip).join('')}</div></details>` : ''}</div>`;
 }
 function slTabel(semua = daftarSelisih()) {
   const el = $('#sl-tabel'); if (!el) return;
-  const a = slSaring(semua), angka = n => n == null ? '<span class="faint">–</span>' : fmt(n);
-  el.innerHTML = a.length ? `<table class="tbl sl-tbl"><thead><tr><th>BIN</th><th class="sl-l">TIM</th><th>ITEM</th><th class="num sl-l">QTY SISTEM</th><th class="num sl-l">HITUNG 1</th><th class="num sl-l">HITUNG 2</th><th class="num">SELISIH</th></tr></thead><tbody>${a.slice(0, SL.limit).map(x => { const p = peran(x.tim); return `<tr><td class="mono b">${esc(x.bin)}</td><td class="sl-l"><b>TIM ${x.tim}</b>${p.pic ? `<br><small class="muted">${esc(p.pic)}</small>` : ''}</td><td class="sl-item">${esc(x.item)}${x.temuan ? ' <span class="chip info">temuan</span>' : ''}${x.kosong ? ' <span class="chip">tidak diisi</span>' : ''}<small class="sl-m muted">TIM ${x.tim}${p.pic ? ' · ' + esc(p.pic) : ''}<br>sistem ${fmt(x.sis)} · hitung ${fmt(x.h2 ?? x.h1 ?? 0)}${x.h2 != null ? ' (ke-2)' : ''}</small></td><td class="num sl-l">${fmt(x.sis)}</td><td class="num sl-l">${angka(x.h1)}</td><td class="num sl-l">${angka(x.h2)}</td><td class="num ${x.sel < 0 ? 'ri-min' : 'ri-plus'}">${tanda(x.sel)}</td></tr>`; }).join('')}</tbody></table>${a.length > SL.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(SL.limit)} dari ${fmt(a.length)} baris</span><button type="button" class="btn sm" data-sl="lagi">Tampilkan lagi</button></div>` : ''}`
-    : `<div class="card-b hint">${semua.length ? 'Tidak ada baris yang cocok dengan saringan.' : 'Belum ada selisih.'}</div>`;
+  const a = slSaring(semua);
+  el.innerHTML = a.length ? `<table class="tbl sl-tbl"><thead><tr><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th><th class="num">SELISIH</th><th>BIN · TIM · HASIL</th></tr></thead><tbody>${a.slice(0, SL.limit).map(x => `<tr><td class="sl-item"><b>${esc(x.item)}</b>${x.belum.size ? `<br><small class="muted">baru ${fmt(x.semua.size - x.belum.size)} dari ${fmt(x.semua.size)} BIN dihitung</small>` : ''}${x.tanpaStok ? '<br><small class="muted">tidak ada di Inventory Summary</small>' : ''}</td><td class="num" data-l="Sistem">${fmt(x.sis)}</td><td class="num" data-l="Hitung 1">${fmt(x.h1)}</td><td class="num" data-l="Hitung 2">${x.ulang ? fmt(x.total) : '<span class="faint">–</span>'}</td><td class="num ${x.sel < 0 ? 'ri-min' : 'ri-plus'}" data-l="Selisih">${tanda(x.sel)}</td><td class="sl-wbin">${slBins(x.bin)}</td></tr>`).join('')}</tbody></table>${a.length > SL.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(SL.limit)} dari ${fmt(a.length)} item</span><button type="button" class="btn sm" data-sl="lagi">Tampilkan lagi</button></div>` : ''}`
+    : `<div class="card-b hint">${semua.length ? 'Tidak ada item yang cocok dengan saringan.' : 'Belum ada selisih.'}</div>`;
 }
 function paintSL() {
   const el = $('#sl-body'); if (!el) return;
+  const unduh = $('#sl-xlsx'); if (unduh) unduh.disabled = !slStok() || proxyPending || rkState === 'muat';
+  if (!slStok()) {                               // tanpa Inventory Summary tidak ada angka sistem yang dipakai
+    let ket = 'Membaca QTY SISTEM dari Inventory Summary…';
+    if (!rkSambung()) ket = proxyPending ? 'Menyambung…' : 'Hanya bisa saat tersambung ke Google Sheets.';
+    else if (stokErr) ket = `QTY SISTEM belum terbaca: ${esc(stokErr)} <button type="button" class="btn sm" data-sl="ulang">Coba lagi</button>`;
+    else if (STOK) ket = 'QTY SISTEM belum diupload. Upload file Inventory Summary di menu <a href="#/dataset">Dataset</a>.';
+    el.innerHTML = `<div class="card-b hint ${stokErr ? 'bad' : ''}">${ket}</div>`;
+    if (rkSambung() && !proxyPending && !perluMasuk() && !STOK && !stokErr) muatStok().then(paintSL);
+    return;
+  }
+  const fokus = document.activeElement && document.activeElement.id === 'sl-q';
   const semua = daftarSelisih(), per = new Map();
-  for (const x of semua) per.set(x.tim, (per.get(x.tim) || 0) + 1);
-  const dasar = SL.tim ? semua.filter(x => x.tim === SL.tim) : semua;
+  for (const x of semua) for (const t of new Set(x.bin.map(b => b.tim))) per.set(t, (per.get(t) || 0) + 1);
+  const dasar = semua.filter(x => (!SL.tim || x.bin.some(b => b.tim === SL.tim)) && (!SL.lengkap || !x.belum.size));
   const jumlah = syarat => dasar.filter(syarat).reduce((n, x) => n + x.sel, 0);
   const tab = (k, label, n) => `<button type="button" data-sl="${k}" class="${SL.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
   const pilihan = [...new Set([...per.keys(), ...(SL.tim ? [SL.tim] : [])])].sort((a, b) => a - b);
-  el.innerHTML = `<div class="card-b"><div class="muted">Dibandingkan dengan QTY SISTEM tiap BIN. Angka hitungan 2 dipakai bila sudah ada. Baris kosong baru dihitung 0 sesudah Tim itu submit.</div>
-    <div class="kpis"><div class="kpi"><div class="l">BIN ada selisih</div><div class="v">${fmt(new Set(dasar.map(x => x.bin)).size)}</div></div><div class="kpi"><div class="l">Baris selisih</div><div class="v">${fmt(dasar.length)}</div></div><div class="kpi"><div class="l">Kurang</div><div class="v ri-min">${fmt(jumlah(x => x.sel < 0))}</div></div><div class="kpi"><div class="l">Lebih</div><div class="v ri-plus">${tanda(jumlah(x => x.sel > 0))}</div></div></div>
+  el.innerHTML = `<div class="card-b"><div class="muted">QTY SISTEM dari Inventory Summary. Hitungan dijumlah dari semua BIN dan semua Tim; HITUNG 2 = total sesudah angka BIN yang dihitung ulang diganti. Selama masih ada BIN yang belum dihitung, selisihnya belum final.</div>
+    <div class="kpis"><div class="kpi"><div class="l">Item ada selisih</div><div class="v">${fmt(dasar.length)}</div></div><div class="kpi"><div class="l">Semua BIN sudah dihitung</div><div class="v">${fmt(dasar.filter(x => !x.belum.size).length)}</div></div><div class="kpi"><div class="l">Kurang</div><div class="v ri-min">${fmt(jumlah(x => x.sel < 0))}</div></div><div class="kpi"><div class="l">Lebih</div><div class="v ri-plus">${tanda(jumlah(x => x.sel > 0))}</div></div></div>
     <div class="seg ri-seg">${tab('semua', 'Semua', dasar.length)}${tab('kurang', 'Kurang', dasar.filter(x => x.sel < 0).length)}${tab('lebih', 'Lebih', dasar.filter(x => x.sel > 0).length)}</div>
-    <div class="sl-saring"><select id="sl-tim" aria-label="Tim"><option value="0">Semua Tim</option>${pilihan.map(t => `<option value="${t}" ${SL.tim === t ? 'selected' : ''}>TIM ${t} · ${fmt(per.get(t) || 0)} baris</option>`).join('')}</select><input id="sl-q" class="flt" type="search" placeholder="Cari BIN atau item…" value="${esc(SL.q)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div></div><div id="sl-tabel"></div>`;
+    <div class="sl-saring"><select id="sl-tim" aria-label="Tim"><option value="0">Semua Tim</option>${pilihan.map(t => `<option value="${t}" ${SL.tim === t ? 'selected' : ''}>TIM ${t} · ${fmt(per.get(t) || 0)} item</option>`).join('')}</select><input id="sl-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(SL.q)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <label class="kp sl-lengkap"><input type="checkbox" id="sl-lengkap" ${SL.lengkap ? 'checked' : ''}> Hanya item yang semua BIN-nya sudah dihitung</label></div><div id="sl-tabel"></div>`;
   slTabel(semua);
+  if (fokus) { const q = $('#sl-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 function slExcel() {
   const a = slSaring(daftarSelisih()); if (!a.length) return toast('Tidak ada selisih untuk diunduh', 'info');
-  saveBlob('GRAND-SO-DC-2026-SELISIH-BIN-' + stamp() + '.xlsx', buatXlsx([
-    { name: 'SELISIH PER BIN', rows: [['BIN', 'ITEM', 'CATEGORY', 'TIM', 'PIC', 'PENGHITUNG', 'QTY SISTEM', 'HITUNG 1', 'HITUNG 2', 'SELISIH', 'KETERANGAN'], ...a.map(x => { const p = peran(x.tim); return [x.bin, x.item, x.cat, 'TIM ' + x.tim, p.pic || '', p.hitung || '', x.sis, x.h1 ?? '', x.h2 ?? '', x.sel, [x.temuan ? 'item temuan' : '', x.kosong ? 'tidak diisi, dihitung 0' : ''].filter(Boolean).join('; ')]; })], widths: [10, 48, 22, 9, 24, 24, 12, 10, 10, 10, 26], input: [], lists: [] }
+  const ket = x => [x.belum.size ? `baru ${x.semua.size - x.belum.size} dari ${x.semua.size} BIN dihitung` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : ''].filter(Boolean).join('; ');
+  saveBlob('GRAND-SO-DC-2026-SELISIH-ITEM-' + stamp() + '.xlsx', buatXlsx([
+    { name: 'SELISIH PER ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'HITUNG 1', 'HITUNG 2', 'SELISIH', 'BIN (TIM: HASIL)', 'KETERANGAN'], ...a.map(x => [x.item, x.cat, x.sis, x.h1, x.ulang ? x.total : '', x.sel, x.bin.map(b => `${b.bin} (TIM ${b.tim}: ${slHasil(b)})`).join('; '), ket(x)])], widths: [48, 22, 12, 10, 10, 10, 60, 30], input: [], lists: [] },
+    { name: 'RINCIAN BIN', rows: [['ITEM', 'BIN', 'TIM', 'PIC', 'PENGHITUNG', 'HITUNG 1', 'HITUNG 2', 'KETERANGAN'], ...a.flatMap(x => x.bin.map(b => { const p = peran(b.tim); return [x.item, b.bin, 'TIM ' + b.tim, p.pic || '', p.hitung || '', b.h1 ?? '', b.h2 ?? '', [b.temuan ? 'item temuan' : '', b.isi == null ? 'belum dihitung' : ''].filter(Boolean).join('; ')]; }))], widths: [48, 10, 9, 24, 24, 10, 10, 20], input: [], lists: [] }
   ]));
-  toast(fmt(a.length) + ' baris diexport');
+  toast(fmt(a.length) + ' item diexport');
 }
-on('change', '#sl-tim', t => { SL.tim = +t.value; SL.limit = 200; paintSL(); });
-on('input', '#sl-q', t => { SL.q = t.value; SL.limit = 200; slTabel(); });
-on('click', '[data-sl]', b => { if (b.dataset.sl === 'lagi') SL.limit += 200; else { SL.jenis = b.dataset.sl; SL.limit = 200; } paintSL(); });
+on('change', '#sl-tim', t => { SL.tim = +t.value; SL.limit = 100; paintSL(); });
+on('change', '#sl-lengkap', t => { SL.lengkap = t.checked; SL.limit = 100; paintSL(); });
+on('input', '#sl-q', t => { SL.q = t.value; SL.limit = 100; slTabel(); });
+on('click', '[data-sl]', b => {
+  if (b.dataset.sl === 'ulang') stokErr = '';
+  else if (b.dataset.sl === 'lagi') SL.limit += 100;
+  else { SL.jenis = b.dataset.sl; SL.limit = 100; }
+  paintSL();
+});
 on('click', '#sl-xlsx', () => slExcel());
 function vRekap() {
   const cariSL = document.activeElement && document.activeElement.id === 'sl-q';
@@ -1880,9 +1928,9 @@ function vRekap() {
   <div class="kpi"><div class="l">Item temuan</div><div class="v">${fmt(tot.tmn)}</div><div class="s">${fmt(tot.tmnQty)} pcs</div></div></div>
   <div class="card"><div class="card-h"><h3>Per Tim</h3><div class="r"><label class="kp"><input type="checkbox" id="rk-only" ${UI.onlyFilled ? 'checked' : ''}> Hanya baris terisi</label><button class="btn" data-rk="copy" ${tunggu}>Salin semua Tim</button><button class="btn pri" data-rk="csv" ${tunggu}>Unduh CSV semua Tim</button></div></div>
   <div class="scroll"><table class="tbl" style="min-width:820px"><thead><tr><th>TIM</th><th>Petugas</th><th class="num">Baris</th><th class="num">Terisi</th><th>Progress</th><th class="num">Σ QTY FISIK</th><th class="num">Item temuan</th><th class="num">QTY temuan</th><th></th></tr></thead><tbody>${trs.join('')}</tbody></table></div></div>
-  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Selisih per BIN</h3><div class="r"><button type="button" class="btn sm" id="sl-xlsx" ${tunggu}>Unduh Excel</button></div></div><div id="sl-body"></div></div>`;
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Selisih per item</h3><div class="r"><button type="button" class="btn sm" id="sl-xlsx">Unduh Excel</button></div></div><div id="sl-body"></div></div>`;
   paintSL();
-  if (cariSL) { const q = $('#sl-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  if (cariSL && $('#sl-q')) { const q = $('#sl-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 /* ---------- RIWAYAT (admin): jam berapa tiap Tim mengisi, dan apa saja yang dihapus ---------- */
 const JAM = { tim: 0, q: '', rak: '', jam: '', limit: 300, h2: [], h2Tim: 0, h2Err: '',
