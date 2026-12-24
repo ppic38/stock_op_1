@@ -520,21 +520,30 @@ function openModal({ title, body, foot, size = '', onClose }) {
   modals.push(api); return api;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && modals.length) modals[modals.length - 1].close(); });
-function confirmBox({ title = 'Konfirmasi', msg, okText = 'Ya', danger = false, typed = null }) {
+function confirmBox({ title = 'Konfirmasi', msg, okText = 'Ya', danger = false, typed = null, siap = null }) {
   return new Promise(res => {
-    let done = false;
+    let done = false, tahan = !!siap;      // siap = janji berisi pesan: tombol aktif setelah data diperiksa; null = batalkan
     const m = openModal({
       title, size: 'sm',
-      body: `<div style="color:var(--ink2)">${msg}</div>${typed ? `<label class="fld" style="margin:14px 0 0"><span>Ketik <b>${esc(typed)}</b> untuk melanjutkan</span><input id="cf-t" autocomplete="off"></label>` : ''}`,
-      foot: `<button class="btn" data-close>Batal</button><button class="btn ${danger ? 'dng solid' : 'pri'}" id="cf-ok" ${typed ? 'disabled' : ''}>${esc(okText)}</button>`,
+      body: `<div id="cf-m" style="color:var(--ink2)">${msg}</div>${typed ? `<label class="fld" style="margin:14px 0 0"><span>Ketik <b>${esc(typed)}</b> untuk melanjutkan</span><input id="cf-t" autocomplete="off"></label>` : ''}`,
+      foot: `<button class="btn" data-close>Batal</button><button class="btn ${danger ? 'dng solid' : 'pri'}" id="cf-ok">${esc(okText)}</button>`,
       onClose: () => { if (!done) { done = true; res(false); } }
     });
-    const ok = $('#cf-ok', m.root);
-    if (typed) { const t = $('#cf-t', m.root); t.addEventListener('input', () => { ok.disabled = t.value.trim().toUpperCase() !== typed; }); t.addEventListener('keydown', e => { if (e.key === 'Enter' && !ok.disabled) ok.click(); }); setTimeout(() => t.focus(), 30); }
+    const ok = $('#cf-ok', m.root), t = typed ? $('#cf-t', m.root) : null;
+    const atur = () => { ok.disabled = tahan || (!!t && t.value.trim().toUpperCase() !== typed); };
+    atur();
+    if (t) { t.addEventListener('input', atur); t.addEventListener('keydown', e => { if (e.key === 'Enter' && !ok.disabled) ok.click(); }); setTimeout(() => t.focus(), 30); }
     else setTimeout(() => ok.focus(), 30);
+    if (siap) siap.then(isi => {
+      if (done) return;
+      if (isi == null) return m.close();
+      $('#cf-m', m.root).innerHTML = isi; tahan = false; atur(); if (!t) ok.focus();
+    });
     ok.addEventListener('click', () => { done = true; m.close(); res(true); });
   });
 }
+/* tanda "sedang dikerjakan" selama menunggu Google */
+const kotakTunggu = title => openModal({ title, size: 'sm', body: '<p style="margin:0">Menyimpan ke Google Sheet, tunggu sebentar…</p>' });
 function toast(msg, type = '') {
   const t = document.createElement('div'); t.className = 'toast ' + type; t.textContent = msg; $('#toasts').appendChild(t);
   setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, 2600);
@@ -1015,41 +1024,44 @@ const jam = w => esc(String(w).slice(11, 16));
 
 on('click', '[data-kunci]', async (b) => {
   const tim = S.session.tim; b.disabled = true;
-  try {
+  let tunggu = null;
+  // kotaknya langsung muncul; kirim dan tarik data terbaru berjalan di belakang
+  const periksa = (async () => {
     await waitIdle(); await runSync('sync', { silent: true });        // semua isian perangkat ini harus sudah di Sheet
-    if (terkunci(tim)) return rerender();
-    if (syState === 'fail' || S.rows.some(r => r.tim === tim && needsSend(r))) return toast('Masih ada isian TIM ' + tim + ' yang belum terkirim. Cek sambungan, lalu coba lagi.', 'err');
+    if (terkunci(tim)) { rerender(); return null; }
+    if (syState === 'fail' || S.rows.some(r => r.tim === tim && needsSend(r))) { toast('Masih ada isian TIM ' + tim + ' yang belum terkirim. Cek sambungan, lalu coba lagi.', 'err'); return null; }
     const list = dataRows(tim), kosong = list.filter(r => r.fisik == null).length, tolak = rowsOf(tim).filter(r => r.syncErr).length;
-    const ya = await confirmBox({
-      title: `Submit hitungan 1 TIM ${tim}?`, okText: 'Submit & kunci', typed: 'KUNCI',
-      msg: `Setelah disubmit, angka TIM ${tim} <b>terkunci</b> (hanya admin yang bisa mengubah). Pastikan semua HP di tim ini sudah terkirim.${kosong ? `<p><b>${fmt(kosong)} dari ${fmt(list.length)} baris belum diisi</b> dan dianggap 0.</p>` : ''}${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`
-    });
-    if (!ya) return;
+    return `Setelah disubmit, angka TIM ${tim} <b>terkunci</b> (hanya admin yang bisa mengubah). Pastikan semua HP di tim ini sudah terkirim.${kosong ? `<p><b>${fmt(kosong)} dari ${fmt(list.length)} baris belum diisi</b> dan dianggap 0.</p>` : ''}${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`;
+  })().catch(e => { toast(e.message, 'err'); return null; });
+  try {
+    if (!(await confirmBox({ title: `Submit hitungan 1 TIM ${tim}?`, okText: 'Submit & kunci', typed: 'KUNCI', msg: 'Memeriksa data terbaru…', siap: periksa }))) return;
+    tunggu = kotakTunggu('Mengunci hitungan 1…');
     const j = await api('kunci', { tim, ver: S.ver[tim] || '', nama: S.session.nama || 'APP' }, 120000);
     S.kunci[tim] = j.kunci; touch(true); rerender();
     toast(`Tersubmit dan terkunci. ${fmt(j.selisih)} baris selisih masuk Hitungan 2${j.kunci.oleh2 !== tim ? ` (TIM ${j.kunci.oleh2})` : ''}.`);
   } catch (e) { toast(STALE.test(e.message) ? 'Dataset TIM sudah diganti. Muat ulang halaman.' : e.message, 'err'); }
-  finally { b.disabled = false; }
+  finally { if (tunggu) tunggu.close(); b.disabled = false; }
 });
 
 on('click', '[data-rak]', b => { UI.rak = UI.rak === b.dataset.rak ? '' : b.dataset.rak; UI.limit = 300; paintRak(); renderTable(); });
 on('click', '[data-rak-kunci]', async b => {
   const tim = S.session.tim, rak = b.dataset.rakKunci; b.disabled = true;
-  try {
+  let tunggu = null;
+  const periksa = (async () => {
     await waitIdle(); await runSync('sync', { silent: true });        // isian rak ini harus sudah di Sheet
-    if (terkunci(tim) || infoRak(tim, rak)) return rerender();
+    if (terkunci(tim) || infoRak(tim, rak)) { rerender(); return null; }
     const diRak = rowsOf(tim).filter(r => rakDari(r.bin) === rak);
-    if (syState === 'fail' || diRak.some(needsSend)) return toast(`Masih ada isian rak ${rak} yang belum terkirim. Cek sambungan, lalu coba lagi.`, 'err');
+    if (syState === 'fail' || diRak.some(needsSend)) { toast(`Masih ada isian rak ${rak} yang belum terkirim. Cek sambungan, lalu coba lagi.`, 'err'); return null; }
     const list = diRak.filter(r => !isTmn(r)), kosong = list.filter(r => r.fisik == null).length, tolak = diRak.filter(r => r.syncErr).length;
-    const ya = await confirmBox({
-      title: `Kunci rak ${rak}?`, okText: `Kunci rak ${rak}`,
-      msg: `Setelah dikunci, isian rak <b>${esc(rak)}</b> TIM ${tim} tidak bisa diubah lagi (hanya admin yang bisa membuka). Pastikan semua HP di tim ini sudah terkirim.${kosong ? `<p><b>${fmt(kosong)} dari ${fmt(list.length)} baris rak ${esc(rak)} belum diisi</b> dan dianggap 0 saat Submit.</p>` : ''}${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`
-    });
-    if (!ya) return;
+    return `Setelah dikunci, isian rak <b>${esc(rak)}</b> TIM ${tim} tidak bisa diubah lagi (hanya admin yang bisa membuka). Pastikan semua HP di tim ini sudah terkirim.${kosong ? `<p><b>${fmt(kosong)} dari ${fmt(list.length)} baris rak ${esc(rak)} belum diisi</b> dan dianggap 0 saat Submit.</p>` : ''}${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`;
+  })().catch(e => { toast(e.message, 'err'); return null; });
+  try {
+    if (!(await confirmBox({ title: `Kunci rak ${rak}?`, okText: `Kunci rak ${rak}`, msg: 'Memeriksa data terbaru…', siap: periksa }))) return;
+    tunggu = kotakTunggu(`Mengunci rak ${rak}…`);
     const j = await api('kunci_rak', { tim, rak, nama: S.session.nama || 'APP', ver: S.ver[tim] || '' }, 90000);
     S.rak[tim] = j.rak; touch(true); rerender(); toast(`Rak ${rak} terkunci`);
   } catch (e) { toast(STALE.test(e.message) ? 'Dataset TIM sudah diganti. Muat ulang halaman.' : e.message, 'err'); }
-  finally { b.disabled = false; }
+  finally { if (tunggu) tunggu.close(); b.disabled = false; }
 });
 on('click', '[data-rak-buka]', async b => {
   const tim = +(b.dataset.tim || S.session.tim), rak = b.dataset.rakBuka;
@@ -1269,7 +1281,8 @@ on('click', '[data-h2rak-kunci]', async b => {
     const kosong = diRak.filter(r => r.fisik == null).length;
     if (kosong) return toast(`${fmt(kosong)} baris rak ${rak} belum diisi. Isi 0 bila barangnya tidak ada.`, 'err');
     if (!(await confirmBox({ title: `Kunci rak ${rak}?`, okText: `Kunci rak ${rak}`, msg: `Setelah dikunci, isian hitungan 2 rak <b>${esc(rak)}</b> tidak bisa diubah lagi (hanya admin yang bisa membuka).` }))) return;
-    const j = await api('kunci_rak2', { tim, target, rak, ver: s.ver || '', nama: d.nama || S.session.nama }, 90000);
+    const tunggu = kotakTunggu(`Mengunci rak ${rak}…`);
+    const j = await api('kunci_rak2', { tim, target, rak, ver: s.ver || '', nama: d.nama || S.session.nama }, 90000).finally(tunggu.close);
     s.rak = j.rak; touch(true); paintH2(); toast(`Rak ${rak} terkunci`);
   } catch (e) { toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); muatH2(); }
   finally { b.disabled = false; }
@@ -1285,7 +1298,8 @@ on('click', '[data-h2k]', async b => {
     const kosong = s.rows.filter(r => r.fisik == null).length;
     if (kosong) { H2.f = 'belum'; H2.rak = H2.q = H2.bin = H2.item = H2.cat = ''; for (const i of $$('#h2-saring input[type=search]')) i.value = ''; $('#h2f').value = 'belum'; paintH2(); return toast(`${fmt(kosong)} baris TIM ${target} belum diisi. Isi 0 bila barangnya tidak ada.`, 'err'); }
     if (!(await confirmBox({ title: `Submit hitungan 2 TIM ${target}?`, okText: 'Submit & kunci', typed: 'KUNCI', msg: `${fmt(s.rows.length)} baris sudah diisi. Setelah disubmit, angkanya <b>terkunci</b> (hanya admin yang bisa mengubah).` }))) return;
-    const j = await api('hitung2_kunci', { tim, target, ver: s.ver || '', nama: d.nama || S.session.nama }, 120000);
+    const tunggu = kotakTunggu('Mengunci hitungan 2…');
+    const j = await api('hitung2_kunci', { tim, target, ver: s.ver || '', nama: d.nama || S.session.nama }, 120000).finally(tunggu.close);
     Object.assign(s, { terkunci2: true, oleh3: j.kunci.oleh3, waktu2: j.kunci.waktu2 }); touch(true); H2.f = 'all'; $('#h2f').value = 'all'; paintH2();
     toast(`Hitungan 2 TIM ${target} tersubmit dan terkunci.`);
   } catch (e) { toast(e.message.replace(/^[A-Z0-9_]+: /, ''), 'err'); muatH2(); }
