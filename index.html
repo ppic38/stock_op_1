@@ -840,7 +840,7 @@ function vMulai() {
     location.hash = '#/hitung';
   });
   paintNames();
-  if (PROXY && syReady() && adaSesi() && Date.now() - lastPetugas > 20000) loadPetugas();
+  if (PROXY && syReady() && Date.now() - lastPetugas > 20000) loadPetugas();   // nama per Tim boleh dibaca sebelum masuk
 }
 
 /* ---------- 2. HITUNG (dataset Tim: BIN · ITEM · CATEGORY · QTY FISIK) ---------- */
@@ -1494,7 +1494,7 @@ async function aturH2(isi, pesan) {
 on('change', '[data-pasang]', t => aturH2({ pasangan: { [t.dataset.pasang]: +t.value }, pic: { [t.dataset.pasang]: peran(+t.value).pic } }, 'Tim penghitung disimpan'));
 
 /* ---------- OPER BIN (admin): pindahkan BIN dari satu Tim ke Tim lain, beserta angkanya ---------- */
-const OP = { dari: 0, ke: 0, rows: [], kunci: null, rak: {}, sibuk: '', err: '', gagal: '', q: '', pilih: new Set(), log: null, total: 0 };
+const OP = { dari: 0, ke: 0, rows: [], kunci: null, rak: {}, sibuk: '', err: '', gagal: '', q: '', pilih: new Set(), log: null, total: 0, simpan: {}, gen: 0, genLog: 0, segar: false };
 const opRakKunci = bin => { const r = rakDari(bin); return OP.rak[r] || OP.rak[r.replace(/\d+$/, '')]; };
 function opBin() {
   const m = new Map();
@@ -1511,18 +1511,25 @@ function muatOper() {
   if (proxyPending || perluMasuk() || !rkSambung()) return paintOper();
   muatOperLog(); if (OP.dari) muatOperBin(); else paintOper();
 }
+/* daftar BIN yang sudah pernah diambil (atau sudah ada di perangkat) langsung tampil, lalu diperbarui di belakang */
+const opAwal = tim => OP.simpan[tim] || (sheetRows(tim) ? { rows: rowsOf(tim), kunci: S.kunci[tim] || null, rak: S.rak[tim] || {} } : null);
+const opCap = () => JSON.stringify([opBin(), !!(OP.kunci && OP.kunci.terkunci), Object.keys(OP.rak || {})]);
 async function muatOperBin() {
-  const dari = OP.dari;
-  Object.assign(OP, { rows: [], kunci: null, rak: {}, err: '', sibuk: `Memuat BIN TIM ${dari}…` }); paintOper();
+  const dari = OP.dari, gen = ++OP.gen, awal = opAwal(dari);
+  Object.assign(OP, awal || { rows: [], kunci: null, rak: {} }, { err: '', sibuk: awal ? '' : `Memuat BIN TIM ${dari}…`, segar: !!awal }); paintOper();
+  const tadi = awal && opCap();
   try {
-    const j = await api('dataset', { tim: dari }, 90000); if (dari !== OP.dari) return;
-    Object.assign(OP, { rows: j.rows, kunci: j.kunci, rak: j.rak || {}, sibuk: '' });
-  } catch (e) { if (dari !== OP.dari) return; OP.sibuk = ''; OP.err = 'Gagal memuat: ' + e.message; }
+    const j = await api('dataset', { tim: dari }, 90000); if (gen !== OP.gen) return;   // sudah ada permintaan yang lebih baru
+    OP.simpan[dari] = { rows: j.rows, kunci: j.kunci, rak: j.rak || {} };
+    Object.assign(OP, OP.simpan[dari], { sibuk: '', segar: false });
+    if (awal && opCap() === tadi) { const el = $('#op-segar'); if (el) el.remove(); return; }   // isinya sama: tidak digambar ulang
+  } catch (e) { if (gen !== OP.gen) return; OP.sibuk = ''; OP.segar = false; OP.err = 'Gagal memuat: ' + e.message; }
   paintOper();
 }
 async function muatOperLog() {
-  try { const j = await api('oper_riwayat', {}, 120000); OP.log = j.rows; OP.total = j.total; }
-  catch (e) { OP.log = null; OP.err = /Aksi tidak dikenal/.test(e.message) ? PERLU_195 : e.message; paintOper(); }
+  const gen = ++OP.genLog;
+  try { const j = await api('oper_riwayat', {}, 120000); if (gen !== OP.genLog) return; OP.log = j.rows; OP.total = j.total; }
+  catch (e) { if (gen !== OP.genLog || OP.log) return; OP.err = /Aksi tidak dikenal/.test(e.message) ? PERLU_195 : e.message; paintOper(); }
   paintOperLog();
 }
 function paintOper() {
@@ -1536,7 +1543,7 @@ function paintOper() {
         : !OP.rows.length ? (OP.err ? '' : `<div class="card-b hint">TIM ${OP.dari} tidak punya baris.</div>`)
           : `<div class="card-b"><input id="op-q" class="search flt" type="search" placeholder="Cari BIN…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(OP.q)}"></div><div id="op-list"></div>
             <div class="card-b aksi-baris"><b id="op-n"></b><button type="button" class="btn pri" data-op="pindah"></button>${OP.gagal ? `<span class="hint bad">${esc(OP.gagal)}</span>` : ''}</div>`;
-  el.innerHTML = `<div class="card"><div class="card-b aksi-baris"><label>Dari ${pilihTim('op-dari', OP.dari, 'Pilih Tim asal', 0)}</label><label>Ke ${pilihTim('op-ke', OP.ke, 'Pilih Tim tujuan', OP.dari)}</label>${OP.dari ? '<button type="button" class="btn" data-op="muat" style="margin-left:auto">Muat ulang</button>' : ''}</div>${OP.err ? `<div class="card-b hint bad">${esc(OP.err)}</div>` : ''}${isi}</div>`;
+  el.innerHTML = `<div class="card"><div class="card-b aksi-baris"><label>Dari ${pilihTim('op-dari', OP.dari, 'Pilih Tim asal', 0)}</label><label>Ke ${pilihTim('op-ke', OP.ke, 'Pilih Tim tujuan', OP.dari)}</label>${OP.dari ? '<button type="button" class="btn" data-op="muat" style="margin-left:auto">Muat ulang</button>' : ''}${OP.segar ? '<span class="hint" id="op-segar">Memperbarui…</span>' : ''}</div>${OP.err ? `<div class="card-b hint bad">${esc(OP.err)}</div>` : ''}${isi}</div>`;
   paintOperList();
 }
 function paintOperList() {
@@ -1552,31 +1559,34 @@ function paintOperPilih() {
   b.textContent = OP.ke ? `Pindahkan ke TIM ${OP.ke}` : 'Pindahkan'; b.disabled = !sel.length || !OP.ke;
   if (semua) semua.checked = bisa.length > 0 && bisa.every(o => OP.pilih.has(o.bin));
 }
+/* catatan terbaru tiap BIN (di situlah BIN itu sekarang), dan penanda satu kali pemindahan */
+const opTerbaru = () => { const lewat = new Set(); return OP.log.map(x => { const a = !lewat.has(x.bin); lewat.add(x.bin); return a; }); };
+const opSekali = x => x.waktu + '|' + x.dari + '|' + x.ke;
 function paintOperLog() {
   const el = $('#op-log'); if (!el) return;
   if (!OP.log) { el.innerHTML = ''; return; }
-  const lewat = new Set();   // tombol Kembalikan hanya di catatan terbaru tiap BIN: di situlah BIN itu sekarang
-  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Riwayat oper BIN</h3><span class="sub">${fmt(OP.total)} catatan, terbaru di atas</span></div>${OP.log.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>DARI</th><th>KE</th><th>BIN</th><th class="num">BARIS</th><th class="num">TERISI</th><th>OLEH</th><th></th></tr></thead><tbody>${OP.log.map((x, i) => { const akhir = !lewat.has(x.bin); lewat.add(x.bin); return `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Dari">TIM ${x.dari}</td><td data-l="Ke">TIM ${x.ke}</td><td data-l="BIN">${esc(x.bin)}</td><td class="num" data-l="Baris">${fmt(x.baris)}</td><td class="num" data-l="Terisi">${fmt(x.terisi)}</td><td data-l="Oleh">${esc(x.oleh)}</td><td>${akhir ? `<button type="button" class="btn sm" data-kembali="${i}">Kembalikan</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card-b hint">Belum ada BIN yang dipindahkan.</div>'}</div>`;
+  const akhir = opTerbaru(), jumlah = {}, sudah = new Set();
+  OP.log.forEach((x, i) => { if (akhir[i]) jumlah[opSekali(x)] = (jumlah[opSekali(x)] || 0) + 1; });
+  const tombol = (x, i) => {
+    if (!akhir[i]) return '';
+    const k = opSekali(x), satu = `<button type="button" class="btn sm" data-kembali="${i}">Kembalikan</button>`;
+    if (jumlah[k] < 2 || sudah.has(k)) return satu;
+    sudah.add(k);   // tombol sekaligus hanya di baris pertama tiap pemindahan
+    return `<button type="button" class="btn sm pri" data-kembali="${i}" data-semua="1">Kembalikan ${jumlah[k]} BIN</button> ${satu}`;
+  };
+  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Riwayat oper BIN</h3><span class="sub">${fmt(OP.total)} catatan, terbaru di atas</span></div>${OP.log.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>DARI</th><th>KE</th><th>BIN</th><th class="num">BARIS</th><th class="num">TERISI</th><th>OLEH</th><th></th></tr></thead><tbody>${OP.log.map((x, i) => `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Dari">TIM ${x.dari}</td><td data-l="Ke">TIM ${x.ke}</td><td data-l="BIN">${esc(x.bin)}</td><td class="num" data-l="Baris">${fmt(x.baris)}</td><td class="num" data-l="Terisi">${fmt(x.terisi)}</td><td data-l="Oleh">${esc(x.oleh)}</td><td>${tombol(x, i)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-b hint">Belum ada BIN yang dipindahkan.</div>'}</div>`;
 }
-on('change', '#op-dari', t => { OP.dari = +t.value; if (OP.ke === OP.dari) OP.ke = 0; OP.q = ''; OP.err = OP.gagal = ''; OP.pilih.clear(); if (OP.dari) muatOperBin(); else { OP.rows = []; paintOper(); } });
+on('change', '#op-dari', t => { OP.dari = +t.value; if (OP.ke === OP.dari) OP.ke = 0; OP.q = ''; OP.err = OP.gagal = ''; OP.pilih.clear(); if (OP.dari) muatOperBin(); else { OP.gen++; OP.rows = []; OP.segar = false; paintOper(); } });
 on('change', '#op-ke', t => { OP.ke = +t.value; OP.gagal = ''; paintOper(); });
 on('input', '#op-q', t => { OP.q = t.value; paintOperList(); });
 on('change', '.op-cek', t => { OP.pilih[t.checked ? 'add' : 'delete'](t.dataset.bin); paintOperPilih(); });
 on('change', '#op-semua', t => { for (const o of opCocok()) if (!opRakKunci(o.bin)) OP.pilih[t.checked ? 'add' : 'delete'](o.bin); for (const c of $$('.op-cek')) if (!c.disabled) c.checked = OP.pilih.has(c.dataset.bin); paintOperPilih(); });
-/* Kembalikan: isi form dengan arah sebaliknya, lalu pakai tombol Pindahkan yang sama, jadi konfirmasi dan pemeriksaannya ikut */
-on('click', '[data-kembali]', async b => {
+/* Kembalikan: satu BIN, atau semua BIN dari satu kali pemindahan. Daftar tidak perlu dimuat dulu, Sheet yang memeriksa. */
+on('click', '[data-kembali]', b => {
   const x = OP.log && OP.log[+b.dataset.kembali]; if (!x) return;
-  const bin = normT(x.bin);
-  b.disabled = true;
-  Object.assign(OP, { dari: x.ke, ke: x.dari, q: '', gagal: '', pilih: new Set([bin]) });
-  await muatOperBin();
-  b.disabled = false;
-  if (OP.dari !== x.ke) return;
-  $('#op').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const pindah = $('[data-op="pindah"]');
-  if (pindah && opDipilih().length) return pindah.click();
-  if (OP.err) return toast(OP.err, 'err');
-  toast(OP.kunci && OP.kunci.terkunci ? `TIM ${x.ke} sudah Submit & kunci hitungan 1. Buka kuncinya dulu di menu Hitungan 2.` : opRakKunci(bin) ? `Rak ${rakDari(bin)} TIM ${x.ke} sedang dikunci. Buka dulu di menu Riwayat.` : `BIN ${bin} tidak ada lagi di TIM ${x.ke}.`, 'err');
+  const akhir = opTerbaru(), kena = b.dataset.semua ? OP.log.filter((y, i) => akhir[i] && opSekali(y) === opSekali(x)) : [x];
+  const daftar = kena.map(y => ({ bin: normT(y.bin), n: y.baris, isi: y.terisi }));
+  operBin(x.ke, x.dari, daftar, `<b>${esc(daftar.slice(0, 40).map(o => o.bin).join(', '))}${daftar.length > 40 ? ', …' : ''}</b> kembali dari TIM ${x.ke} ke TIM ${x.dari}, beserta angka yang sudah diisi.<p>Pastikan HP TIM ${x.ke} sudah <b>Tersimpan di Sheet</b>. Isian yang belum terkirim untuk BIN ini tidak ikut pindah.</p>`);
 });
 /* perangkat admin yang memegang data Tim itu (untuk Rekap) ikut ditarik ulang */
 async function segarkanTim(tims) {
@@ -1586,21 +1596,37 @@ async function segarkanTim(tims) {
   syBusy = true;
   try { await doPull(tims.filter(t => !perluPass(t))); } catch (e) { } finally { syBusy = false; syMsg = ''; paintSync(); }
 }
-on('click', '[data-op]', async b => {
-  if (b.dataset.op === 'muat') return muatOper();
-  const dari = OP.dari, ke = OP.ke, sel = opDipilih(); if (!sel.length || !ke || ke === dari) return;
-  const bins = sel.map(o => o.bin), baris = sel.reduce((n, o) => n + o.n, 0), terisi = sel.reduce((n, o) => n + o.isi, 0);
-  if (!(await confirmBox({ title: `Pindahkan ${fmt(bins.length)} BIN ke TIM ${ke}?`, okText: 'Pindahkan', msg: `<b>${esc(bins.slice(0, 40).join(', '))}${bins.length > 40 ? ', …' : ''}</b> (${fmt(baris)} baris, ${fmt(terisi)} sudah diisi) pindah dari TIM ${dari} ke TIM ${ke}.<p>Pastikan HP TIM ${dari} sudah <b>Tersimpan di Sheet</b>. Isian yang belum terkirim untuk BIN ini tidak ikut pindah.</p>` }))) return;
-  b.disabled = true; OP.gagal = '';
+/* halaman langsung disesuaikan begitu Sheet menjawab; data lengkapnya menyusul */
+function terapkanOper(dari, ke, daftar) {
+  const pindah = new Set(daftar.map(o => o.bin)), sisa = rows => rows.filter(r => !pindah.has(normT(r.bin)));
+  if (OP.simpan[dari]) OP.simpan[dari].rows = sisa(OP.simpan[dari].rows);
+  if (OP.dari === dari) { OP.rows = sisa(OP.rows); OP.pilih.clear(); }
+  if (!OP.log) return;
+  const waktu = nowISO();
+  OP.log = daftar.map(o => ({ waktu, dari, ke, bin: o.bin, baris: o.n, terisi: o.isi, oleh: 'ADMIN' })).concat(OP.log); OP.total += daftar.length;
+}
+/* satu jalur untuk Pindahkan dan Kembalikan; daftar = [{ bin, n, isi }] */
+async function operBin(dari, ke, daftar, pesan) {
+  if (!(await confirmBox({ title: `Pindahkan ${fmt(daftar.length)} BIN ke TIM ${ke}?`, okText: 'Pindahkan', msg: pesan }))) return;
+  OP.gagal = '';
   const tunggu = kotakTunggu('Memindahkan BIN…');
+  let jadi = false;
   try {
-    await waitIdle(); await runSync('push', { silent: true });          // koreksi di perangkat ini masuk dulu
-    const j = await api('oper_bin', { dari, ke, bins, nama: 'ADMIN' }, 120000);
-    OP.pilih.clear(); toast(`${fmt(j.bin)} BIN (${fmt(j.baris)} baris) dipindahkan ke TIM ${ke}`);
-    await segarkanTim([dari, ke]);
+    if (pendingInfo().total) { await waitIdle(); await runSync('push', { silent: true }); }   // koreksi di perangkat ini masuk dulu
+    const j = await api('oper_bin', { dari, ke, bins: daftar.map(o => o.bin), nama: 'ADMIN' }, 120000);
+    terapkanOper(dari, ke, daftar); jadi = true;
+    toast(`${fmt(j.bin)} BIN (${fmt(j.baris)} baris) dipindahkan ke TIM ${ke}`);
   } catch (e) { OP.gagal = e.message.replace(/^[A-Z0-9_]+: /, ''); toast(OP.gagal, 'err'); }
   finally { tunggu.close(); }
+  paintOper(); paintOperLog();
+  if (jadi) segarkanTim([dari, ke]);   // tidak ditunggu: kotak tunggu sudah ditutup
   muatOper();
+}
+on('click', '[data-op]', b => {
+  if (b.dataset.op === 'muat') return muatOper();
+  const dari = OP.dari, ke = OP.ke, sel = opDipilih(); if (!sel.length || !ke || ke === dari) return;
+  const baris = sel.reduce((n, o) => n + o.n, 0), terisi = sel.reduce((n, o) => n + o.isi, 0);
+  operBin(dari, ke, sel, `<b>${esc(sel.slice(0, 40).map(o => o.bin).join(', '))}${sel.length > 40 ? ', …' : ''}</b> (${fmt(baris)} baris, ${fmt(terisi)} sudah diisi) pindah dari TIM ${dari} ke TIM ${ke}.<p>Pastikan HP TIM ${dari} sudah <b>Tersimpan di Sheet</b>. Isian yang belum terkirim untuk BIN ini tidak ikut pindah.</p>`);
 });
 
 /* ---------- 3. ITEM TEMUAN (bagian tersendiri: BIN · ITEM · CATEGORY · QTY FISIK) ---------- */
@@ -3087,6 +3113,7 @@ async function sambung() {
     if (syState !== 'fail' && hasSession() && !perluPass(S.session.tim)) await runSync('pull', { silent: true, keep: true });   // tampilkan isi Sheet terbaru
     queueAuto(100);                                                          // kirim isian yang tertinggal dari sesi lalu
   }
+  else if (PROXY && syReady() && ROUTE === 'mulai') loadPetugas();           // perangkat baru: nama tiap Tim tampil sebelum password
   if (ROUTE === 'rekap') { rerender(); muatRekap(); }                         // Rekap dibuka sebelum sambungan siap
   else if (ROUTE === 'atur2') { rerender(); muatH2A(); }
   else if (ROUTE === 'oper') { rerender(); muatOper(); }

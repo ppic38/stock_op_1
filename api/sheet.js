@@ -6,6 +6,7 @@
 // Login aktif bila SANDI_ADMIN diisi. Akun Stock Opname tidak punya password akun: tiap Tim
 // dibuka dengan passwordnya sendiri dari tab PASS TIM di Google Sheet (diperiksa Apps Script).
 // Tanpa SANDI_ADMIN, siapa pun yang membuka alamat aplikasi bisa membaca dan mengubah data SO.
+// Satu yang sengaja terbuka tanpa masuk: nama anggota tiap Tim, untuk kartu Tim di layar awal.
 // SANDI_PENGISI sudah tidak dipakai, boleh dihapus.
 
 const zlib = require('zlib'), crypto = require('crypto');
@@ -55,6 +56,17 @@ function bukaItems(token) {
   return items;
 }
 
+// Yang dikirim tanpa sesi hanya pasangan nama dan nomor Tim yang tampil di kartu Tim.
+// Nama yang belum punya Tim dan isi lain dari jawaban Google tidak ikut.
+async function namaPerTim(url, token) {
+  let j;
+  try { j = await keScript(url, { action: 'petugas', token }); }
+  catch (e) { return { ok: false, error: 'Server tidak bisa menghubungi Google. Coba lagi.' }; }
+  if (!j || !j.ok) return { ok: false, error: j ? 'Daftar nama belum bisa diambil.' : SCRIPT_ERROR };
+  const daftar = (j.daftar || []).filter(x => x.tim >= 1 && x.tim <= 10).map(x => ({ nama: String(x.nama), tim: x.tim }));
+  return { ok: true, petugas: [...new Set(daftar.map(x => x.nama))], daftar };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const env = k => String(process.env[k] || '').trim();
@@ -102,6 +114,7 @@ module.exports = async (req, res) => {
   let s = { peran: 'admin' };
   if (login) {
     s = cekSesi(body.sesi, env, token);
+    if (!s && body.action === 'petugas') return res.status(200).json(await namaPerTim(url, token));
     if (!s) return res.status(200).json({ ok: false, masuk: true, error: 'Sesi berakhir atau belum masuk. Silakan masuk lagi.' });
     if (s.peran === 'tim') {
       if (!AKSI_TIM.includes(body.action)) return fail(KHUSUS_ADMIN.includes(body.action) ? 'Hanya akun admin yang boleh melakukan ini.' : ACTIONS.includes(body.action) ? 'Tidak tersedia untuk akun Stock Opname.' : 'Aksi tidak dikenal.');

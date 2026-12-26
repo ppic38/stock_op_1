@@ -174,7 +174,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.5';
+var VERSION = '1.9.6';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -1462,6 +1462,9 @@ function actionOperBin_(p) {
   var judulT = tujuan.sheet.getRange(CFG.HEADER_ROW, 1, 1, tujuan.sheet.getLastColumn()).getDisplayValues()[0].map(norm_);
   var kunciKolom = {};
   Object.keys(asal.col).forEach(function (k) { kunciKolom[asal.col[k]] = k; });
+  // semua kolom dibaca sekali di awal: membaca di sela menulis memaksa Google menyimpan dulu tiap kolom, itu yang membuatnya lama
+  var blok = asal.sheet.getRange(asal.first, 1, asal.n, lebar);
+  var nilai = blok.getValues(), tampil = blok.getDisplayValues(), rumus = blok.getFormulas();
   for (var c = 1; c <= lebar; c++) {
     var k = kunciKolom[c], h = norm_(judul[c - 1]);
     if (k === 'SEL') continue;                                  // rumus SELISIH dibuat ulang
@@ -1471,21 +1474,23 @@ function actionOperBin_(p) {
       cT = tujuan.sheet.getLastColumn() + 1;
       tujuan.sheet.getRange(CFG.HEADER_ROW, cT).setValue(judul[c - 1]).setFontWeight('bold');
     }
-    var rg = asal.sheet.getRange(asal.first, c, asal.n, 1), angka = k === 'SIS' || k === 'FISIK';
-    var v = angka ? rg.getValues() : rg.getDisplayValues();
+    var angka = k === 'SIS' || k === 'FISIK';
     // rumus hitung tangan (=12+5) ikut; rumus yang merujuk sel lain disalin angkanya saja, karena barisnya berpindah
-    if (angka) { var f = rg.getFormulas(); v = v.map(function (baris, j) { return [/^=[\d\s+\-*\/().,]+$/.test(f[j][0]) ? f[j][0] : baris[0]]; }); }
-    var out = ambil.map(function (j) { return [v[j][0]]; }), sasaran = tujuan.sheet.getRange(start, cT, cnt, 1);
+    var out = ambil.map(function (j) {
+      if (!angka) return [tampil[j][c - 1]];
+      return [/^=[\d\s+\-*\/().,]+$/.test(rumus[j][c - 1]) ? rumus[j][c - 1] : nilai[j][c - 1]];
+    });
+    var sasaran = tujuan.sheet.getRange(start, cT, cnt, 1);
     if (!angka) sasaran.setNumberFormat('@');
     sasaran.setValues(out);
   }
   if (tujuan.col.SEL) tujuan.sheet.getRange(start, tujuan.col.SEL, cnt, 1).setValues(ambil.map(function (j, n) { return [selFormula_(tujuan, start + n)]; }));
 
-  var per = {}, urut = [], fisik = readCol_(asal, 'FISIK', true);
+  var per = {}, urut = [];
   ambil.forEach(function (j) {
     var b = norm_(bin[j]);
     if (!per[b]) { per[b] = { n: 0, isi: 0 }; urut.push(b); }
-    per[b].n++; if (clean_(fisik[j]) !== '') per[b].isi++;
+    per[b].n++; if (clean_(tampil[j][asal.col.FISIK - 1]) !== '') per[b].isi++;
   });
   SpreadsheetApp.flush();                                       // salinan di tujuan tersimpan dulu, baru asalnya dihapus
 
