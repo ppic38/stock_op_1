@@ -1555,13 +1555,29 @@ function paintOperPilih() {
 function paintOperLog() {
   const el = $('#op-log'); if (!el) return;
   if (!OP.log) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Riwayat oper BIN</h3><span class="sub">${fmt(OP.total)} catatan, terbaru di atas</span></div>${OP.log.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>DARI</th><th>KE</th><th>BIN</th><th class="num">BARIS</th><th class="num">TERISI</th><th>OLEH</th></tr></thead><tbody>${OP.log.map(x => `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Dari">TIM ${x.dari}</td><td data-l="Ke">TIM ${x.ke}</td><td data-l="BIN">${esc(x.bin)}</td><td class="num" data-l="Baris">${fmt(x.baris)}</td><td class="num" data-l="Terisi">${fmt(x.terisi)}</td><td data-l="Oleh">${esc(x.oleh)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-b hint">Belum ada BIN yang dipindahkan.</div>'}</div>`;
+  const lewat = new Set();   // tombol Kembalikan hanya di catatan terbaru tiap BIN: di situlah BIN itu sekarang
+  el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Riwayat oper BIN</h3><span class="sub">${fmt(OP.total)} catatan, terbaru di atas</span></div>${OP.log.length ? `<div class="scroll ck-gulir"><table class="tbl"><thead><tr><th>JAM</th><th>DARI</th><th>KE</th><th>BIN</th><th class="num">BARIS</th><th class="num">TERISI</th><th>OLEH</th><th></th></tr></thead><tbody>${OP.log.map((x, i) => { const akhir = !lewat.has(x.bin); lewat.add(x.bin); return `<tr><td data-l="Jam"><b>${esc(waktuTeks(x.waktu))}</b></td><td data-l="Dari">TIM ${x.dari}</td><td data-l="Ke">TIM ${x.ke}</td><td data-l="BIN">${esc(x.bin)}</td><td class="num" data-l="Baris">${fmt(x.baris)}</td><td class="num" data-l="Terisi">${fmt(x.terisi)}</td><td data-l="Oleh">${esc(x.oleh)}</td><td>${akhir ? `<button type="button" class="btn sm" data-kembali="${i}">Kembalikan</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card-b hint">Belum ada BIN yang dipindahkan.</div>'}</div>`;
 }
 on('change', '#op-dari', t => { OP.dari = +t.value; if (OP.ke === OP.dari) OP.ke = 0; OP.q = ''; OP.err = OP.gagal = ''; OP.pilih.clear(); if (OP.dari) muatOperBin(); else { OP.rows = []; paintOper(); } });
 on('change', '#op-ke', t => { OP.ke = +t.value; OP.gagal = ''; paintOper(); });
 on('input', '#op-q', t => { OP.q = t.value; paintOperList(); });
 on('change', '.op-cek', t => { OP.pilih[t.checked ? 'add' : 'delete'](t.dataset.bin); paintOperPilih(); });
 on('change', '#op-semua', t => { for (const o of opCocok()) if (!opRakKunci(o.bin)) OP.pilih[t.checked ? 'add' : 'delete'](o.bin); for (const c of $$('.op-cek')) if (!c.disabled) c.checked = OP.pilih.has(c.dataset.bin); paintOperPilih(); });
+/* Kembalikan: isi form dengan arah sebaliknya, lalu pakai tombol Pindahkan yang sama, jadi konfirmasi dan pemeriksaannya ikut */
+on('click', '[data-kembali]', async b => {
+  const x = OP.log && OP.log[+b.dataset.kembali]; if (!x) return;
+  const bin = normT(x.bin);
+  b.disabled = true;
+  Object.assign(OP, { dari: x.ke, ke: x.dari, q: '', gagal: '', pilih: new Set([bin]) });
+  await muatOperBin();
+  b.disabled = false;
+  if (OP.dari !== x.ke) return;
+  $('#op').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const pindah = $('[data-op="pindah"]');
+  if (pindah && opDipilih().length) return pindah.click();
+  if (OP.err) return toast(OP.err, 'err');
+  toast(OP.kunci && OP.kunci.terkunci ? `TIM ${x.ke} sudah Submit & kunci hitungan 1. Buka kuncinya dulu di menu Hitungan 2.` : opRakKunci(bin) ? `Rak ${rakDari(bin)} TIM ${x.ke} sedang dikunci. Buka dulu di menu Riwayat.` : `BIN ${bin} tidak ada lagi di TIM ${x.ke}.`, 'err');
+});
 /* perangkat admin yang memegang data Tim itu (untuk Rekap) ikut ditarik ulang */
 async function segarkanTim(tims) {
   basiRekapItem();
