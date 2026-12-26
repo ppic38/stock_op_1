@@ -126,6 +126,8 @@ a.kpi:hover{border-color:#94a3b8}
 .q.bad{border-color:var(--bad);background:#fff7f7}
 .eh{display:block;font-size:11px;color:var(--muted);min-height:14px;text-align:right;margin-top:2px}
 .eh.bad{color:var(--bad)}
+.ji{display:block;font-size:11px;color:var(--muted);text-align:right;margin-top:3px}.ji:empty{display:none}
+.upd{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:var(--muted);margin:-4px 0 14px}.upd b{color:var(--ink)}
 .qw{display:flex;align-items:center;gap:10px}
 .q[readonly]{background:#f1f5f9;color:var(--muted)}.h2a-tbl td:first-child{white-space:nowrap}.h2a-tbl td .btn{margin-top:4px}.kunci-info{margin:10px 0 0}
 .c-fis .eh{flex:none;min-width:64px;margin:0;font-size:18px;font-weight:800;color:var(--ink);text-align:right;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
@@ -868,7 +870,9 @@ function filtered(list) {
     return true;
   });
 }
-const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" ${dikunciBaris(r) ? 'readonly ' : ''}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td>`;
+/* kapan dan oleh siapa baris ini diisi, ditulis di bawah kotak QTY (item temuan sudah punya kolom Dicatat) */
+const jamIsi = r => r.fisik != null && r.ts ? esc(waktuTeks(r.ts) + (r.nama ? ' · ' + r.nama : '')) : '';
+const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" ${dikunciBaris(r) ? 'readonly ' : ''}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div>${isTmn(r) ? '' : `<small class="ji">${jamIsi(r)}</small>`}</td>`;
 function rowHTML(r) {
   return `<tr data-id="${r.id}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}</tr>`;
 }
@@ -920,6 +924,16 @@ function paintRak() {
   const baru = $('.rak-list', el); baru.scrollLeft = UI.rakX || 0;
   baru.addEventListener('scroll', () => { UI.rakX = baru.scrollLeft; }, { passive: true });
 }
+/* isian terakhir Tim ini, dan jam data terakhir diambil dari Google Sheet */
+function updKet(tim) {
+  let baru = null, kapan = '';   // kunci urut dari pecahan waktu, supaya jam 9 tidak dianggap lebih baru dari jam 10
+  for (const r of rowsOf(tim)) {
+    const m = r.fisik != null ? pecahWaktu(r.ts) : null, w = m ? `${m[1]}${m[2]}${m[3]}${pad(+m[4])}${m[5]}` : '';
+    if (w > kapan) { kapan = w; baru = r; }
+  }
+  const at = pullAt[tim], d = new Date(at);
+  return `<div class="upd"><span>${baru ? `Isian terakhir <b>${esc(waktuTeks(baru.ts))}</b> · ${esc(baru.bin)}${baru.nama ? ` · oleh <b>${esc(baru.nama)}</b>` : ''}` : 'Belum ada isian.'}</span>${at ? `<span>Data diambil dari Sheet <b>${pad(d.getHours())}:${pad(d.getMinutes())}</b></span>` : ''}</div>`;
+}
 function paintKpis() {
   const tabs = $('#tabs'); if (tabs) tabs.innerHTML = tabsHTML();
   if (ROUTE === 'hitung') paintRak();
@@ -930,7 +944,7 @@ function paintKpis() {
   } else {
     el.innerHTML = `<div class="kpis">
       <div class="kpi"><div class="l">Terisi</div><div class="v">${fmt(s.filled)}<small> / ${fmt(s.n)}</small></div><div class="bar ${s.n && s.pct === 100 ? 'ok' : ''}"><i style="width:${s.pct}%"></i></div></div>
-      <div class="kpi ${s.left ? 'k-warn' : 'k-ok'}"><div class="l">Belum diisi</div><div class="v">${fmt(s.left)}</div><div class="s">${s.pct}% selesai</div></div></div>`;
+      <div class="kpi ${s.left ? 'k-warn' : 'k-ok'}"><div class="l">Belum diisi</div><div class="v">${fmt(s.left)}</div><div class="s">${s.pct}% selesai</div></div></div>${updKet(S.session.tim)}`;
   }
 }
 let kpiRaf = 0; const scheduleKpi = () => { if (!kpiRaf) kpiRaf = requestAnimationFrame(() => { kpiRaf = 0; paintKpis(); }); };
@@ -984,6 +998,7 @@ on('input', '.q', (inp) => {
   if (ev.empty) { r.fisik = null; r.fx = ''; r.nama = ''; r.ts = ''; hint.textContent = ''; }
   else { r.fisik = ev.val; r.fx = ev.isExpr ? inp.value.trim() : ''; hint.textContent = fmt(ev.val); r.nama = S.session.nama; r.ts = nowISO(); }
   tr.classList.toggle('r-ok', r.fisik != null && !isTmn(r)); $('.c-fis', tr).title = r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '';
+  const ji = $('.ji', tr); if (ji) ji.innerHTML = jamIsi(r);
   markDirty(r); touch(); scheduleKpi();
 });
 on('focusin', '.q', t => setTimeout(() => { try { t.select(); } catch (e) { } }, 0));
@@ -1616,7 +1631,7 @@ function attachSuggest(inp, options, { grid = false, onPick } = {}) {
   list.addEventListener('click', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
 }
 function tmRowHTML(r) {
-  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${manualRow(r) ? fisCell(r).replace('class="q"', 'class="q" readonly title="Diketik di Sheet: diubah admin lewat tombol Ubah"') : fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${hhmm(r.ts)}</td><td class="c-act">${dikunciBaris(r) || (manualRow(r) && !isAdmin()) ? '' : '<button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button>'}</td></tr>`;
+  return `<tr data-id="${r.id}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${manualRow(r) ? fisCell(r).replace('class="q"', 'class="q" readonly title="Diketik di Sheet: diubah admin lewat tombol Ubah"') : fisCell(r)}<td class="c-meta">${esc(r.nama)} · ${r.ts ? esc(waktuTeks(r.ts)) : ''}</td><td class="c-act">${dikunciBaris(r) || (manualRow(r) && !isAdmin()) ? '' : '<button class="btn sm" data-act="edit">Ubah</button> <button class="btn sm dng" data-act="del">Hapus</button>'}</td></tr>`;
 }
 function renderTmList() {
   const box = $('#tm-list'); if (!box) return;
@@ -3016,6 +3031,7 @@ function loadSync() {
   return d;
 }
 let SY = loadSync(), syBusy = false, syState = 'idle', syErr = '', syMsg = '', syModal = null, syTimer = 0, lastPull = 0;
+const pullAt = {};   // jam dataset tiap Tim terakhir diambil dari Sheet
 function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) { } }
 const PROXY_PATH = 'api/sheet';
 let scriptOld = false;
@@ -3294,7 +3310,7 @@ async function doPull(tims) {
       if (!(await confirmBox({ title: 'Ganti data contoh?', msg: 'Data contoh akan dihapus dan diganti dengan dataset dari Google Sheet.', okText: 'Lanjut tarik' }))) { const e = new Error('Dibatalkan'); e.cancel = true; throw e; }
       S.demo = false; S.rows = []; S.petugas = []; S.daftar = []; S.tomb = [];
     }
-    mergeTim(tim, res.rows, sum); sum.done++; lastPull = Date.now(); touch(true);
+    mergeTim(tim, res.rows, sum); sum.done++; lastPull = pullAt[tim] = Date.now(); touch(true);
   }
   if (sum.done && !S.petugas.length) await loadPetugas();
   if (all) rkInfo = { at: Date.now(), skip: sum.skip };
