@@ -411,6 +411,17 @@ body.on-mulai main{padding-bottom:30px}
   .ba-nama:empty::before{content:""}
 }
 @page{size:A4;margin:12mm}
+/* keypad hitung */
+#pad{position:fixed;left:0;right:0;bottom:0;z-index:150;max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0f172a;border-radius:14px 14px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#pad[hidden]{display:none}
+#pad button{min-height:48px;padding:0;border:0;border-radius:9px;background:#fff;color:#0f172a;font-size:21px;font-weight:700;cursor:pointer;touch-action:manipulation}
+#pad button.op{background:#cbd5e1;font-size:24px}
+#pad button.aux{background:#475569;color:#fff;font-size:15px}
+#pad button.go{background:#2563eb;color:#fff;font-size:14px}
+#pad button:active{filter:brightness(.8)}
+body.pad-on main{padding-bottom:calc(var(--pad-h,270px) + 60px)}
+body.pad-on .mask{padding-bottom:var(--pad-h,270px)}
+body.pad-on .toasts{bottom:calc(var(--pad-h,270px) + 10px)}
 </style>
 </head>
 <body>
@@ -914,7 +925,7 @@ function filtered(list) {
 }
 /* kapan dan oleh siapa baris ini diisi, ditulis di bawah kotak QTY (item temuan sudah punya kolom Dicatat) */
 const jamIsi = r => r.fisik != null && r.ts ? esc(waktuTeks(r.ts) + (r.nama ? ' · ' + r.nama : '')) : '';
-const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" ${dikunciBaris(r) ? 'readonly ' : ''}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div>${isTmn(r) ? '' : `<small class="ji">${jamIsi(r)}</small>`}</td>`;
+const fisCell = r => `<td class="c-fis" title="${esc(r.nama ? `Diisi ${r.nama} ${hhmm(r.ts)}` : '')}"><div class="qw"><input class="q" ${dikunciBaris(r) ? 'readonly ' : ''}inputmode="${imode()}" enterkeyhint="next" placeholder="qty" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="QTY FISIK ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div>${isTmn(r) ? '' : `<small class="ji">${jamIsi(r)}</small>`}</td>`;
 function rowHTML(r) {
   return `<tr data-id="${r.id}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td>${fisCell(r)}</tr>`;
 }
@@ -1063,12 +1074,59 @@ function moveFocus(tr, dir) {
   if (j >= UI.limit) { UI.limit += 300; renderTable(); }
   const next = $(`tr[data-id="${list[j].id}"] .q`); if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
 }
+/* ---------- keypad hitung: angka dan + − × ÷ ( ), muncul untuk kolom QTY bila "Keypad angka" dicentang ---------- */
+function imode() { return S.keypad ? 'none' : 'text'; }
+const PAD_KOTAK = 'input.q, #tf input[name="qty"], #te input[name="qty"]';
+/* [kunci, tulisan di tombol, jenis] */
+const PAD_TOMBOL = [['7'], ['8'], ['9'], ['÷', '÷', 'op'], ['hapus', '⌫', 'aux'], ['4'], ['5'], ['6'], ['×', '×', 'op'], ['(', '(', 'op'],
+  ['1'], ['2'], ['3'], ['-', '−', 'op'], [')', ')', 'op'], ['C', 'C', 'aux'], ['0'], ['tutup', 'Tutup', 'aux'], ['+', '+', 'op'], ['lanjut', 'Lanjut ↵', 'go']];
+let PAD = null, padKe = null, padUbah = false;
+const padCocok = i => !!(i && i.matches && i.matches(PAD_KOTAK) && !i.readOnly);
+function padBuat() {
+  const el = document.createElement('div'); el.id = 'pad'; el.hidden = true; el.setAttribute('aria-label', 'Keypad hitung');
+  el.innerHTML = PAD_TOMBOL.map(([k, l, j]) => `<button type="button" tabindex="-1" data-k="${k}" class="${j || ''}">${l || k}</button>`).join('');
+  el.addEventListener('pointerdown', e => { e.preventDefault(); const b = e.target.closest('button'); if (b && !e.button) padTekan(b.dataset.k); });
+  for (const jenis of ['mousedown', 'touchstart']) el.addEventListener(jenis, e => e.preventDefault(), { passive: false });   // kolom tetap terpilih
+  document.body.appendChild(el); return el;
+}
+function padTekan(k) {
+  const i = padKe; if (!i || !i.isConnected || i.readOnly) return padTutup();
+  if (k === 'tutup') return i.blur();
+  if (k === 'lanjut') return void i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  let a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+  if (k === 'C') i.value = '';
+  else if (k === 'hapus') { if (a === b) a = Math.max(0, a - 1); i.setRangeText('', a, b, 'end'); }
+  else {
+    if ('+-×÷)'.includes(k) && a === 0 && b === i.value.length) a = b;     // isi tersorot semua: operasi disambung di belakang angka yang ada
+    i.setRangeText(k, a, b, 'end');
+  }
+  padUbah = true;
+  i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function padTampil(i) {
+  padKe = i; padUbah = false; PAD = PAD || padBuat(); PAD.hidden = false;
+  document.documentElement.style.setProperty('--pad-h', PAD.offsetHeight + 'px'); document.body.classList.add('pad-on');
+  requestAnimationFrame(() => {                                            // kolom yang diisi jangan tertutup keypad
+    if (padKe !== i || !i.isConnected) return;
+    const lewat = i.getBoundingClientRect().bottom - (innerHeight - PAD.offsetHeight - 28);
+    if (lewat > 0) (i.closest('.mask') || window).scrollBy(0, lewat);
+  });
+}
+function padTutup() { padKe = null; if (PAD) PAD.hidden = true; document.body.classList.remove('pad-on'); }
+document.addEventListener('focusin', e => { if (S.keypad && padCocok(e.target)) padTampil(e.target); else if (padKe) padTutup(); });
+document.addEventListener('focusout', e => {
+  const i = e.target; if (i !== padKe) return;
+  if (padUbah) { padUbah = false; i.dispatchEvent(new Event('change', { bubbles: true })); }   // isian dari keypad ikut dikirim seperti ketikan biasa
+  setTimeout(() => { if (!padCocok(document.activeElement)) padTutup(); }, 0);
+});
+window.addEventListener('hashchange', () => padTutup());
+new MutationObserver(() => { if (padKe && !padKe.isConnected) padTutup(); }).observe(view, { childList: true, subtree: true });
 on('input', '#q', t => { UI.q = t.value; UI.limit = 300; renderTable(); });
 on('input', '#fbin', t => { UI.bin = t.value; UI.limit = 300; renderTable(); });
 on('input', '#fitem', t => { UI.item = t.value; UI.limit = 300; renderTable(); });
 on('change', '#f', t => { UI.f = t.value; UI.limit = 300; renderTable(); });
 on('change', '#cat', t => { UI.cat = t.value; UI.limit = 300; renderTable(); });
-on('change', '#kp', t => { S.keypad = t.checked; touch(); $$('.q').forEach(i => i.setAttribute('inputmode', S.keypad ? 'numeric' : 'text')); const q = $('#tf [name=qty]'); if (q) q.setAttribute('inputmode', S.keypad ? 'numeric' : 'text'); });
+on('change', '#kp', t => { S.keypad = t.checked; touch(); $$('.q').forEach(i => i.setAttribute('inputmode', imode())); const q = $('#tf [name=qty]'); if (q) q.setAttribute('inputmode', imode()); if (!S.keypad) padTutup(); });
 on('click', '[data-act]', async (b) => {
   const a = b.dataset.act;
   if (a === 'more') { UI.limit += 300; renderTable(); }
@@ -1333,7 +1391,7 @@ function paintH2() {
       badan = (s.terkunci2 ? `<div class="card-b"><span class="chip info">Terkunci</span> Hitungan 2 sudah disubmit oleh <b>${esc(s.oleh3)}</b> pukul ${jam(s.waktu2)}. Hanya admin yang bisa mengubah.</div>` : '')
         + (s.terkunci ? '' : `<div class="card-b hint">Kunci hitungan 1 TIM ${s.tim} sedang dibuka. Isian di bawah terkirim setelah admin memasukkannya lagi ke Hitungan 2.</div>`)
         + `<div class="card-b"><div class="rakbar" data-h2bar="${s.tim}">${h2RakHTML(s)}</div></div>`
-        + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}${r.kunci && !s.terkunci2 && !(s.rak || {})[rakDari(r.bin)] ? ' <span class="chip">terkunci</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Bisa(s, r) ? '' : 'readonly '}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok dengan filter.</div>')
+        + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}${r.kunci && !s.terkunci2 && !(s.rak || {})[rakDari(r.bin)] ? ' <span class="chip">terkunci</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Bisa(s, r) ? '' : 'readonly '}inputmode="${imode()}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok dengan filter.</div>')
         + (tombol ? `<div class="card-b">${tombol}</div>` : '');
     }
     return `<div class="card" style="margin-top:12px"><div class="card-h"><h3>${judul}</h3><span class="sub"><span class="h2-n">${s.rows.length ? h2Hitung(s) : ''}</span>${s.pic2 ? ` · PIC hitungan 2: <b>${esc(s.pic2)}</b>` : ''}</span></div>${badan}</div>`;
@@ -1766,7 +1824,8 @@ const ITEMS_KEY = 'grandso2026.items.v1';
 let LIB = null, libErr = '';
 const searchKey = s => normT(s).replace(/[-_/.,()+]+/g, ' ').replace(/\s+/g, ' ').trim();
 const makeLib = pairs => ({ map: new Map(pairs), list: pairs.map(([n, cat]) => ({ n, cat, k: ` ${searchKey(n)} ` })) });
-const unpackLib = j => makeLib(j.items.map(([n, c]) => [n, j.cats[c]]));
+const NAMA_LAMA = /^HITAM MLS\b/;             // sudah diganti jadi HITAM-24S-… / HITAM-KID-24S-…, tidak ditawarkan lagi
+const unpackLib = j => makeLib(j.items.filter(([n]) => !NAMA_LAMA.test(n)).map(([n, c]) => [n, j.cats[c]]));
 try { const j = JSON.parse(localStorage.getItem(ITEMS_KEY)); if (j && j.items && j.items.length) LIB = unpackLib(j); } catch (e) { }
 async function loadItems() {
   try {
@@ -1856,7 +1915,7 @@ function vTemuan() {
       <label class="fld"><span>BIN *</span><input name="bin" class="mono" autocomplete="off" autocapitalize="characters" enterkeyhint="next" placeholder="mis. A1.1" value="${esc(UI.lastBin)}"></label>
       ${pickerHTML()}
       <label class="fld"><span>CATEGORY</span><input name="cat" class="auto" readonly tabindex="-1" placeholder="otomatis dari nama item"></label>
-      <label class="fld"><span>QTY FISIK * <small id="tf-h"></small></span><input name="qty" class="mono" inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="done" placeholder="mis. 5*12+3"></label>
+      <label class="fld"><span>QTY FISIK * <small id="tf-h"></small></span><input name="qty" class="mono" inputmode="${imode()}" enterkeyhint="done" placeholder="mis. 5*12+3"></label>
       <button type="button" class="btn pri" id="tf-add">+ Tambah</button>
     </form>
     <div class="hint bad" id="tf-err" style="min-height:18px;margin-top:8px"></div></div></div>
@@ -1901,7 +1960,7 @@ function openTemuanEdit(row) {
       <label class="fld"><span>BIN *</span><input name="bin" class="mono" autocomplete="off" autocapitalize="characters" value="${esc(row.bin)}"></label>
       ${pickerHTML(row.item)}
       <label class="fld"><span>CATEGORY</span><input name="cat" class="auto" readonly tabindex="-1" value="${esc(row.cat)}"></label>
-      <label class="fld"><span>QTY FISIK * <small id="te-h"></small></span><input name="qty" class="mono" value="${esc(row.fx || row.fisik)}"></label>
+      <label class="fld"><span>QTY FISIK * <small id="te-h"></small></span><input name="qty" class="mono" inputmode="${imode()}" value="${esc(row.fx || row.fisik)}"></label>
       <div class="hint bad" id="te-err" style="min-height:18px"></div></form>`,
     foot: `<button class="btn" data-close>Batal</button><button class="btn pri" id="te-ok">Simpan</button>`
   });
