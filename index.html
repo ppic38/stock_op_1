@@ -738,9 +738,8 @@ const headHTML = () => {
   const p = peran(S.session.tim);
   const tim = p.pic ? `<div class="muted">PIC (penginput): <b>${esc(p.pic)}</b>${p.hitung ? ` · Penghitung: <b>${esc(p.hitung)}</b>` : ''}</div>` : '';
   const t = S.session.tim, k = terkunci(t) ? S.kunci[t] : null;
-  const tombol = ROUTE === 'hitung' && !k && scriptH2 === true && !S.demo && dataRows(t).length ? '<button type="button" class="btn" data-kunci style="margin-left:auto">Submit &amp; kunci hitungan 1</button>' : '';
-  const info = k ? `<div class="card kunci-info"><div class="card-b"><span class="chip info">Terkunci</span> Hitungan 1 TIM ${t} disubmit oleh <b>${esc(k.oleh)}</b> pukul ${jam(k.waktu)}. ${akunAdmin() ? 'Anda admin: angka masih bisa dikoreksi, setiap perubahan dicatat di tab KOREKSI.' : 'Angka tidak bisa diubah.'} Baris yang selisih dihitung ulang di menu <b>Hitungan 2</b>${k.oleh2 !== t ? ` oleh <b>TIM ${k.oleh2}</b>` : ''}, setelah dibuka admin.</div></div>` : '';
-  return `<div class="page-h"><div><h1>TIM ${t} <span class="by">· ${esc(S.session.nama)}</span></h1>${tim}</div>${tombol}</div>${info}<div class="seg" id="tabs" role="tablist">${tabsHTML()}</div>`;
+  const info = k ? `<div class="card kunci-info"><div class="card-b"><span class="chip info">Terkunci</span> Hitungan 1 TIM ${t} dikunci pukul ${jam(k.waktu)}. ${akunAdmin() ? 'Anda admin: angka masih bisa dikoreksi, setiap perubahan dicatat di tab KOREKSI.' : 'Angka tidak bisa diubah.'} Baris yang selisih dihitung ulang di menu <b>Hitungan 2</b>${k.oleh2 !== t ? ` oleh <b>TIM ${k.oleh2}</b>` : ''}.</div></div>` : '';
+  return `<div class="page-h"><div><h1>TIM ${t} <span class="by">· ${esc(S.session.nama)}</span></h1>${tim}</div></div>${info}<div class="seg" id="tabs" role="tablist">${tabsHTML()}</div>`;
 };
 function paintBanner() {
   $('#banner').innerHTML = S.demo && !UI.hideDemo ? `<div><b>Data contoh.</b><span>Dataset di bawah hanya contoh. Import dataset asli di menu Dataset.</span><span class="sp"></span><button class="btn sm" data-g="clear-demo">Hapus data contoh</button><button class="btn sm" data-g="hide-demo">Sembunyikan</button></div>` : '';
@@ -954,7 +953,8 @@ function paintRak() {
     return `<button type="button" class="rak${on ? ' on' : ''}${k ? ' kunci' : o.n && o.isi === o.n ? ' penuh' : ''}" data-rak="${esc(o.rak)}" aria-pressed="${on}"><b>${esc(o.rak)}</b><small>${k ? 'Terkunci' : `${fmt(o.isi)}/${fmt(o.n)}`}</small></button>`;
   }).join('');
   const pilih = list.find(o => o.rak === UI.rak);
-  let aksi = '<span class="hint">Ketuk rak untuk melihat isinya dan menguncinya.</span>';
+  const terk = list.filter(o => infoRak(t, o.rak)).length;
+  let aksi = `<span class="hint">${terkunci(t) ? 'Ketuk rak untuk melihat isinya.' : terk === list.length ? '<b>Semua rak sudah terkunci.</b> Tinggal menunggu admin membuka Hitungan 2.' : 'Ketuk rak untuk melihat isinya dan menguncinya. Semua rak harus terkunci sebelum Hitungan 2.'}</span>`;
   if (pilih) {
     const k = infoRak(t, pilih.rak);
     aksi = k
@@ -962,7 +962,6 @@ function paintRak() {
       : `<span><b>Rak ${esc(pilih.rak)}</b> · ${fmt(pilih.isi)} dari ${fmt(pilih.n)} terisi</span>${terkunci(t) ? '' : `<button type="button" class="btn sm pri" data-rak-kunci="${esc(pilih.rak)}">Kunci rak ${esc(pilih.rak)}</button>`}`;
     aksi += `<button type="button" class="btn sm" data-rak="${esc(pilih.rak)}">Semua rak</button>`;
   }
-  const terk = list.filter(o => infoRak(t, o.rak)).length;
   el.innerHTML = `<span class="rak-l">Kunci per rak · ${fmt(terk)} dari ${fmt(list.length)} terkunci</span><div class="rak-list">${tombol}</div><div class="rak-aksi">${aksi}</div>`;
   const baru = $('.rak-list', el); baru.scrollLeft = UI.rakX || 0;
   baru.addEventListener('scroll', () => { UI.rakX = baru.scrollLeft; }, { passive: true });
@@ -1033,7 +1032,7 @@ function pasangFilter() {
 /* input QTY FISIK — dipakai di tabel Hitung dan daftar Item Temuan */
 on('input', '.q', (inp) => {
   const tr = inp.closest('tr'), r = idx().byId.get(tr.dataset.id); if (!r) return;
-  if (dikunciBaris(r)) { inp.value = r.fx || (r.fisik ?? ''); inp.readOnly = true; return toast(terkunci(r.tim) ? 'Sudah disubmit dan dikunci' : `Rak ${rakDari(r.bin)} sudah dikunci`, 'err'); }
+  if (dikunciBaris(r)) { inp.value = r.fx || (r.fisik ?? ''); inp.readOnly = true; return toast(terkunci(r.tim) ? 'Hitungan 1 sudah dikunci' : `Rak ${rakDari(r.bin)} sudah dikunci`, 'err'); }
   const ev = evalExpr(inp.value), hint = $('.eh', tr);
   if (!ev.ok) { inp.classList.add('bad'); inp.title = ev.err; hint.textContent = ''; return; }
   if (ev.empty && isTmn(r)) { inp.classList.add('bad'); inp.title = 'QTY FISIK item temuan wajib diisi'; hint.textContent = ''; return; }
@@ -1090,7 +1089,7 @@ on('click', '[data-act]', async (b) => {
   }
 });
 
-/* ---------- SUBMIT & KUNCI hitungan 1, lalu HITUNGAN 2: baris selisih, tanpa melihat angka apa pun ---------- */
+/* ---------- kunci per rak (hitungan 1), lalu HITUNGAN 2: baris selisih, tanpa melihat angka apa pun ---------- */
 const H2 = { sibuk: false, err: '', q: '', f: 'all', cat: '', bin: '', item: '', rak: '', limit: 300, kirim: false, gagal: '' };   // rak = 'tim|rak'
 const H2A = { data: null, part2: null, sibuk: false, err: '' };
 const H2R = { tim: 0, rows: [], sibuk: '', q: '', limit: 200, ubah: new Map(), pilih: new Set(), bawaan: 0, ke: 0 };      // admin: lihat & koreksi hitungan 2
@@ -1117,28 +1116,6 @@ function tunjukKosong(tim, rak, kosong, total) {
   Object.assign(UI, { q: '', cat: '', bin: '', item: '', f: 'belum', rak, limit: 300 }); rerender();
   pesanKosong(kosong, total, rak ? 'rak ' + rak : 'TIM ' + tim, rak ? 'kunci raknya' : 'submit');
 }
-on('click', '[data-kunci]', async (b) => {
-  const tim = S.session.tim; b.disabled = true;
-  let tunggu = null;
-  // kotaknya langsung muncul; kirim dan tarik data terbaru berjalan di belakang
-  const periksa = (async () => {
-    await waitIdle(); await runSync('sync', { silent: true });        // semua isian perangkat ini harus sudah di Sheet
-    if (terkunci(tim)) { rerender(); return null; }
-    if (syState === 'fail' || S.rows.some(r => r.tim === tim && needsSend(r))) { toast('Masih ada isian TIM ' + tim + ' yang belum terkirim. Cek sambungan, lalu coba lagi.', 'err'); return null; }
-    const list = dataRows(tim), kosong = list.filter(r => r.fisik == null).length, tolak = rowsOf(tim).filter(r => r.syncErr).length;
-    if (kosong) { tunjukKosong(tim, '', kosong, list.length); return null; }
-    return `Setelah disubmit, angka TIM ${tim} <b>terkunci</b> (hanya admin yang bisa mengubah). Pastikan semua HP di tim ini sudah terkirim.${tolak ? `<p><b>${fmt(tolak)} isian ditolak Sheet</b> dan tidak ikut.</p>` : ''}`;
-  })().catch(e => { toast(e.message, 'err'); return null; });
-  try {
-    if (!(await confirmBox({ title: `Submit hitungan 1 TIM ${tim}?`, okText: 'Submit & kunci', typed: 'KUNCI', msg: 'Memeriksa data terbaru…', siap: periksa }))) return;
-    tunggu = kotakTunggu('Mengunci hitungan 1…');
-    const j = await api('kunci', { tim, ver: S.ver[tim] || '', nama: S.session.nama || 'APP' }, 120000);
-    S.kunci[tim] = j.kunci; touch(true); rerender();
-    toast(`Tersubmit dan terkunci. ${fmt(j.selisih)} baris selisih masuk Hitungan 2${j.kunci.oleh2 !== tim ? ` (TIM ${j.kunci.oleh2})` : ''}.`);
-  } catch (e) { toast(STALE.test(e.message) ? 'Dataset TIM sudah diganti. Muat ulang halaman.' : e.message, 'err'); }
-  finally { if (tunggu) tunggu.close(); b.disabled = false; }
-});
-
 on('click', '[data-rak]', b => {
   UI.rak = UI.rak === b.dataset.rak ? '' : b.dataset.rak; UI.limit = 300;
   rapikanSaring(dataRows(S.session.tim), barisSaring(S.session.tim), UI, '#fbin', '#fitem');
@@ -1211,7 +1188,7 @@ function kunciNotice(lost) {
   const rak = lost.every(r => r.rak) ? [...new Set(lost.map(r => `${r.rak} (TIM ${r.tim})`))] : [];
   openModal({
     title: rak.length ? 'Rak sudah dikunci' : 'Tim sudah dikunci', size: 'sm',
-    body: `<p style="margin-top:0">${rak.length ? `Rak ${esc(rak.join(', '))} sudah dikunci` : 'Hitungan 1 sudah disubmit dan dikunci'}, jadi <b>${fmt(lost.length)} isian di perangkat ini tidak terkirim</b>. Catat bila perlu, lalu minta admin mengoreksi.</p><ul class="sy-list">${lost.slice(0, 40).map(r => `<li>TIM ${r.tim} · ${esc(r.bin)} · ${esc(r.item)}: ${r.fisik == null ? 'dikosongkan' : fmt(r.fisik)}</li>`).join('')}</ul>`,
+    body: `<p style="margin-top:0">${rak.length ? `Rak ${esc(rak.join(', '))} sudah dikunci` : 'Hitungan 1 sudah dikunci'}, jadi <b>${fmt(lost.length)} isian di perangkat ini tidak terkirim</b>. Catat bila perlu, lalu minta admin mengoreksi.</p><ul class="sy-list">${lost.slice(0, 40).map(r => `<li>TIM ${r.tim} · ${esc(r.bin)} · ${esc(r.item)}: ${r.fisik == null ? 'dikosongkan' : fmt(r.fisik)}</li>`).join('')}</ul>`,
     foot: '<button class="btn pri" data-close>Mengerti</button>'
   });
 }
@@ -1350,11 +1327,11 @@ function paintH2() {
     const judul = s.tim === tim ? `Selisih TIM ${s.tim}` : `Selisih milik TIM ${s.tim}`;
     const tombol = h2Terbuka(s) && s.rows.length ? `<button type="button" class="btn pri" data-h2k="${s.tim}">Submit &amp; kunci hitungan 2</button>` : '';
     let badan;
-    if (!s.rows.length) badan = `<div class="card-b hint">${s.terkunci ? 'Tidak ada selisih, tidak ada yang perlu dihitung ulang.' : `TIM ${s.tim} belum Submit &amp; kunci di Stock Opname (hitungan 1). Selisihnya muncul di sini setelah disubmit, lalu tekan Muat ulang.`}</div>`;
+    if (!s.rows.length) badan = `<div class="card-b hint">${s.terkunci ? 'Tidak ada selisih, tidak ada yang perlu dihitung ulang.' : `TIM ${s.tim} belum masuk Hitungan 2. Semua raknya harus terkunci, lalu admin memasukkannya. Sesudah itu tekan Muat ulang.`}</div>`;
     else {
       const list = h2Saring([...s.rows].sort((x, y) => isReject(x) - isReject(y) || urutBin(x.bin, y.bin)), s);
       badan = (s.terkunci2 ? `<div class="card-b"><span class="chip info">Terkunci</span> Hitungan 2 sudah disubmit oleh <b>${esc(s.oleh3)}</b> pukul ${jam(s.waktu2)}. Hanya admin yang bisa mengubah.</div>` : '')
-        + (s.terkunci ? '' : `<div class="card-b hint">Kunci hitungan 1 TIM ${s.tim} sedang dibuka. Isian di bawah terkirim setelah disubmit lagi.</div>`)
+        + (s.terkunci ? '' : `<div class="card-b hint">Kunci hitungan 1 TIM ${s.tim} sedang dibuka. Isian di bawah terkirim setelah admin memasukkannya lagi ke Hitungan 2.</div>`)
         + `<div class="card-b"><div class="rakbar" data-h2bar="${s.tim}">${h2RakHTML(s)}</div></div>`
         + (list.length ? `<table class="tbl cards"><thead><tr><th>BIN</th><th>ITEM</th><th>CATEGORY</th><th class="h-qty">QTY HITUNG 2</th></tr></thead><tbody>${list.slice(0, H2.limit).map(r => `<tr data-s="${s.tim}" data-k="${esc(h2Kunci(r))}" class="hr ${r.fisik != null ? 'r-ok' : ''}"><td class="c-bin">${esc(r.bin)}</td><td class="c-item">${esc(r.item)}${r.temuan ? ' <span class="chip info">temuan</span>' : ''}${r.kunci && !s.terkunci2 && !(s.rak || {})[rakDari(r.bin)] ? ' <span class="chip">terkunci</span>' : ''}</td><td class="c-cat">${r.cat ? `<span class="tag">${esc(r.cat)}</span>` : '<span class="faint">–</span>'}</td><td class="c-fis"><div class="qw"><input class="q h2i" ${h2Bisa(s, r) ? '' : 'readonly '}inputmode="${S.keypad ? 'numeric' : 'text'}" enterkeyhint="next" placeholder="qty" autocomplete="off" spellcheck="false" aria-label="QTY HITUNG 2 ${esc(r.item)}" value="${esc(r.fx || (r.fisik == null ? '' : r.fisik))}"><small class="eh">${r.fisik != null ? fmt(r.fisik) : ''}</small></div></td></tr>`).join('')}</tbody></table>${list.length > H2.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(H2.limit)} dari ${fmt(list.length)} baris</span><button type="button" class="btn sm" data-h2="lagi">Tampilkan lagi</button></div>` : ''}` : '<div class="card-b hint">Tidak ada baris yang cocok dengan filter.</div>')
         + (tombol ? `<div class="card-b">${tombol}</div>` : '');
@@ -1435,6 +1412,50 @@ on('click', '[data-h2k]', async b => {
   finally { b.disabled = false; }
 });
 
+/* syarat Hitungan 2: semua rak Tim terkunci dan barisnya terisi. Yang sudah dikunci hitungan 1-nya tidak diperiksa lagi */
+async function periksaRak(tims) {
+  const muatan = ambilBersama(tims), siap = [], halangan = [];
+  for (const t of tims) {
+    const x = await muatan.get(t);
+    if (x.err) { if (/tidak ditemukan|tidak ada di baris/.test(x.err.message)) continue; throw x.err; }
+    const data = x.res.rows.filter(r => !r.temuan), milik = x.res.rak || {};
+    if (!data.length || (x.res.kunci && x.res.kunci.terkunci)) continue;
+    const semua = new Set(), terbuka = new Set(), kosong = new Map();
+    for (const r of data) {
+      const rak = rakDari(r.bin); semua.add(rak);
+      if (!(milik[rak] || milik[rak.replace(/\d+$/, '')])) terbuka.add(rak);
+      else if (r.fisik == null) kosong.set(rak, (kosong.get(rak) || 0) + 1);
+    }
+    if (terbuka.size || kosong.size) halangan.push({ tim: t, jumlah: semua.size, terbuka: [...terbuka].sort(urutBin), kosong: [...kosong] });
+    else siap.push({ tim: t, ver: x.res.ver, rak: milik });
+  }
+  return { siap, halangan };
+}
+const halanganTeks = h => [
+  h.terbuka.length ? `${fmt(h.terbuka.length)} dari ${fmt(h.jumlah)} rak belum dikunci (${esc(h.terbuka.slice(0, 12).join(', '))}${h.terbuka.length > 12 ? ', …' : ''})` : '',
+  h.kosong.length ? `ada baris kosong di rak terkunci ${esc(h.kosong.map(([r, n]) => `${r} (${n})`).join(', '))}: buka kunci raknya di menu Riwayat, isi, lalu kunci lagi` : ''
+].filter(Boolean).join('; ');
+async function masukH2(tims, bukaP2) {
+  const kotak = teks => openModal({ title: 'Hitungan 2', size: 'sm', body: `<p id="mh2" style="margin:0">${teks}</p>` });
+  let m = kotak('Memeriksa kunci rak…'), cek;
+  try { cek = await periksaRak(tims); } catch (e) { return toast(e.message, 'err'); } finally { m.close(); }
+  if (cek.halangan.length) return infoBox('Hitungan 2 belum bisa dibuka', `Semua rak harus terkunci dulu.</p><ul class="sy-list">${cek.halangan.map(h => `<li><b>TIM ${h.tim}</b>: ${halanganTeks(h)}</li>`).join('')}</ul><p style="margin:0">`);
+  if (!(await confirmBox({ title: bukaP2 ? 'Buka kunci Hitungan 2?' : `Masukkan TIM ${tims.join(', ')} ke Hitungan 2?`, okText: bukaP2 ? 'Buka kunci' : 'Masukkan', msg: `${cek.siap.length ? 'Rak sudah terkunci semua. Hitungan 1 akan dikunci dan baris yang selisih masuk Hitungan 2. ' : ''}Pastikan semua HP sudah <b>Tersimpan di Sheet</b>, termasuk Item Temuan.` }))) return;
+  m = kotak('Menyiapkan Hitungan 2…');
+  try {
+    let n = 0;
+    for (const x of cek.siap) {                              // satu per satu: tiap Tim menulis ulang tab HITUNGAN 2
+      $('#mh2', m.root).textContent = `Menyiapkan Hitungan 2: TIM ${x.tim} (${++n} dari ${cek.siap.length})…`;
+      const nama = peran(x.tim).pic || Object.values(x.rak).map(k => k.oleh).find(Boolean) || 'ADMIN';
+      S.kunci[x.tim] = (await api('kunci', { tim: x.tim, ver: x.ver || '', nama }, 120000)).kunci;
+    }
+    if (bukaP2) { const j = await api('part2_atur', { buka: true, nama: 'ADMIN' }, 90000); H2A.part2 = j; aturP2(j.buka); }
+    toast(bukaP2 ? 'Hitungan 2 dibuka' : 'Sudah masuk Hitungan 2');
+  } catch (e) { infoBox('Belum selesai', esc(e.message.replace(/^[A-Z0-9_]+: /, '')) + ' Tekan tombolnya sekali lagi untuk melanjutkan.'); }
+  finally { m.close(); touch(true); }
+  H2A.sibuk = false; return muatH2A();
+}
+
 /* admin: buka kunci / kunci Hitungan 2, status, siapa menghitung ulang, PIC hitungan 2, koreksi */
 function vAtur2() {
   view.innerHTML = '<div class="page-h"><div><h1>Hitungan 2</h1><div class="muted">Hitung ulang baris yang selisih. Tim baru bisa melihat isinya setelah dibuka kuncinya di sini. Untuk membagi penghitung per baris, tekan <b>Per item</b>.</div></div></div><div id="h2a"></div><div id="h2r"></div>';
@@ -1456,8 +1477,8 @@ function paintH2A() {
   const status = (ya, oleh, waktu) => ya ? `<span class="chip ok">Terkunci</span> <small class="muted">${esc(oleh)} · ${jam(waktu)}</small>` : '<span class="chip">Belum</span>';
   const tombol = (aksi, t, label) => `<button type="button" class="btn sm" data-h2a="${aksi}" data-tim="${t.tim}">${label}</button>`;
   const raks = t => Object.keys(t.rak2 || {}).sort(urutBin).map(r => `<button type="button" class="btn sm" data-h2a="bukarak" data-tim="${t.tim}" data-rak="${esc(r)}" title="Buka kunci rak ${esc(r)}">Buka ${esc(r)}</button>`).join(' ') || '<span class="faint">–</span>';
-  const saklar = p ? `<div class="card p2-saklar"><div class="card-b"><div><span class="chip ${p.buka ? 'ok' : 'warn'}">${p.buka ? 'Dibuka' : 'Terkunci'}</span> ${p.buka ? `Tim sudah bisa melihat dan mengisi Hitungan 2. Dibuka ${esc(p.oleh)} ${waktuTeks(p.waktu)}.` : 'Isi Hitungan 2 belum terlihat oleh tim.'}</div><button type="button" class="btn big ${p.buka ? '' : 'pri'}" data-h2a="${p.buka ? 'tutup' : 'bukap2'}">${p.buka ? 'Kunci lagi Hitungan 2' : 'Buka kunci Hitungan 2'}</button></div></div>` : '';
-  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Tim Submit hitungan 1</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : ''}</td><td>${pilih(t)}${Object.keys(t.khusus || {}).length ? `<br><small class="muted">Per item: ${Object.entries(t.khusus).map(([n, j]) => `TIM ${+n} ${fmt(j)} baris`).join(', ')}</small>` : ''}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${!t.terkunci2 && t.disubmit ? `<span class="chip warn">Sebagian</span> <small class="muted">${fmt(t.disubmit)} baris</small>` : status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 || t.disubmit ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Per item') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  const saklar = p ? `<div class="card p2-saklar"><div class="card-b"><div><span class="chip ${p.buka ? 'ok' : 'warn'}">${p.buka ? 'Dibuka' : 'Terkunci'}</span> ${p.buka ? `Tim sudah bisa melihat dan mengisi Hitungan 2. Dibuka ${esc(p.oleh)} ${waktuTeks(p.waktu)}.` : 'Isi Hitungan 2 belum terlihat oleh tim. Bisa dibuka kalau semua rak di semua Tim sudah terkunci.'}</div><button type="button" class="btn big ${p.buka ? '' : 'pri'}" data-h2a="${p.buka ? 'tutup' : 'bukap2'}">${p.buka ? 'Kunci lagi Hitungan 2' : 'Buka kunci Hitungan 2'}</button></div></div>` : '';
+  el.innerHTML = `${saklar}<div class="card" style="margin-top:16px"><div class="card-h"><h3>Status tiap Tim</h3><span class="sub">Selisih muncul setelah Hitungan 2 dibuka</span><div class="r"><button type="button" class="btn" data-h2a="muat" ${H2A.sibuk ? 'disabled' : ''}>${H2A.sibuk ? 'Memuat…' : 'Muat ulang'}</button></div></div>${scriptP2 === false ? `<div class="card-b hint bad">${PERLU_19}</div>` : ''}${H2A.err ? `<div class="card-b hint bad">${esc(H2A.err)}</div>` : ''}${a ? `<div class="scroll"><table class="tbl h2a-tbl" style="min-width:920px"><thead><tr><th>TIM</th><th>Hitungan 1 (PIC)</th><th>Dihitung ulang oleh</th><th>PIC hitungan 2</th><th class="num">Selisih</th><th class="num">Diulang</th><th>Submit hitungan 2</th><th>Rak terkunci</th><th></th></tr></thead><tbody>${a.map(t => `<tr><td><b>TIM ${t.tim}</b></td><td>${status(t.terkunci, t.oleh, t.waktu)}${t.terkunci ? '<br>' + tombol('buka1', t, 'Buka kunci') : p && p.buka ? '<br>' + tombol('susun', t, 'Masukkan ke Hitungan 2') : ''}</td><td>${pilih(t)}${Object.keys(t.khusus || {}).length ? `<br><small class="muted">Per item: ${Object.entries(t.khusus).map(([n, j]) => `TIM ${+n} ${fmt(j)} baris`).join(', ')}</small>` : ''}</td><td>${pic(t)}</td><td class="num">${t.terkunci ? fmt(t.selisih) : '–'}</td><td class="num">${t.terkunci ? fmt(t.selesai) : '–'}</td><td>${!t.terkunci2 && t.disubmit ? `<span class="chip warn">Sebagian</span> <small class="muted">${fmt(t.disubmit)} baris</small>` : status(t.terkunci2, t.oleh3, t.waktu2)}${t.terkunci2 || t.disubmit ? '<br>' + tombol('buka2', t, 'Buka kunci') : ''}</td><td>${raks(t)}</td><td>${t.terkunci && t.selisih ? tombol('lihat', t, 'Per item') : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
 }
 async function muatH2R(tim, tetap = false) {          // tetap = muat ulang sesudah diubah: pencarian dan posisi dibiarkan
   Object.assign(H2R, { tim, sibuk: 'Memuat…' }, tetap ? {} : { rows: [], q: '', limit: 200, ke: 0 }); H2R.ubah.clear(); H2R.pilih.clear(); paintH2R();
@@ -1518,9 +1539,14 @@ on('click', '[data-h2a]', async b => {
   const aksi = b.dataset.h2a, tim = +b.dataset.tim;
   if (aksi === 'muat') return muatH2A();
   if (aksi === 'lihat') return muatH2R(tim);
-  if (aksi === 'bukap2' || aksi === 'tutup') {
-    const buka = aksi === 'bukap2';
-    if (!(await confirmBox({ title: buka ? 'Buka kunci Hitungan 2?' : 'Kunci lagi Hitungan 2?', okText: buka ? 'Buka kunci' : 'Kunci', msg: buka ? 'Tim bisa menghitung ulang baris yang selisih. Yang muncul hanya milik tim yang sudah <b>Submit &amp; kunci</b> hitungan 1.' : 'Tim tidak bisa melihat dan mengisi Hitungan 2 sampai dibuka lagi. Isian yang sudah terkirim tetap ada.' }))) return;
+  if (aksi === 'bukap2' || aksi === 'susun') {
+    b.disabled = true;
+    await masukH2(aksi === 'susun' ? [tim] : Array.from({ length: TIM_MAX }, (_, i) => i + 1), aksi === 'bukap2');
+    b.disabled = false; return;
+  }
+  if (aksi === 'tutup') {
+    const buka = false;
+    if (!(await confirmBox({ title: 'Kunci lagi Hitungan 2?', okText: 'Kunci', msg: 'Tim tidak bisa melihat dan mengisi Hitungan 2 sampai dibuka lagi. Isian yang sudah terkirim tetap ada.' }))) return;
     b.disabled = true;
     try { const j = await api('part2_atur', { buka, nama: 'ADMIN' }, 90000); H2A.part2 = j; aturP2(j.buka); toast(j.buka ? 'Hitungan 2 dibuka' : 'Hitungan 2 dikunci'); }
     catch (e) { toast(e.message, 'err'); }
@@ -1534,7 +1560,7 @@ on('click', '[data-h2a]', async b => {
     H2A.sibuk = false; return muatH2A();
   }
   const dua = aksi === 'buka2';
-  if (!(await confirmBox({ title: `Buka kunci hitungan ${dua ? 2 : 1} TIM ${tim}?`, msg: dua ? `Tim penghitung bisa mengubah lagi hasil hitungan 2 TIM ${tim}, lalu harus submit ulang.` : `TIM ${tim} bisa mengubah hitungan 1 lagi, lalu harus submit ulang. Untuk sekadar membetulkan angka, tidak perlu dibuka: admin bisa langsung mengubahnya.`, okText: 'Buka kunci' }))) return;
+  if (!(await confirmBox({ title: `Buka kunci hitungan ${dua ? 2 : 1} TIM ${tim}?`, msg: dua ? `Tim penghitung bisa mengubah lagi hasil hitungan 2 TIM ${tim}, lalu harus submit ulang.` : `TIM ${tim} bisa mengubah hitungan 1 lagi; rak yang mau dibetulkan dibuka juga di menu Riwayat. Sesudah raknya dikunci lagi, tekan <b>Masukkan ke Hitungan 2</b> di sini. Untuk sekadar membetulkan angka, tidak perlu dibuka: admin bisa langsung mengubahnya.`, okText: 'Buka kunci' }))) return;
   try { S.kunci[tim] = (await api('buka_kunci', { tim, hitungan: dua ? 2 : 1, nama: 'ADMIN' }, 120000)).kunci; touch(true); toast(`Kunci hitungan ${dua ? 2 : 1} TIM ${tim} dibuka`); } catch (e) { toast(e.message, 'err'); }
   H2A.sibuk = false; muatH2A();
 });
@@ -1590,7 +1616,7 @@ function paintOper() {
   const terkunciH1 = OP.kunci && OP.kunci.terkunci;
   const isi = !OP.dari ? '<div class="card-b hint">Pilih Tim asal untuk melihat daftar BIN-nya.</div>'
     : OP.sibuk ? `<div class="card-b hint">${esc(OP.sibuk)}</div>`
-      : terkunciH1 ? `<div class="card-b"><span class="chip warn">Terkunci</span> TIM ${OP.dari} sudah Submit &amp; kunci hitungan 1. Buka kuncinya dulu di menu Hitungan 2.</div>`
+      : terkunciH1 ? `<div class="card-b"><span class="chip warn">Terkunci</span> TIM ${OP.dari} sudah dikunci hitungan 1-nya. Buka kuncinya dulu di menu Hitungan 2.</div>`
         : !OP.rows.length ? (OP.err ? '' : `<div class="card-b hint">TIM ${OP.dari} tidak punya baris.</div>`)
           : `<div class="card-b"><input id="op-q" class="search flt" type="search" placeholder="Cari BIN…" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(OP.q)}"></div><div id="op-list"></div>
             <div class="card-b aksi-baris"><b id="op-n"></b><button type="button" class="btn pri" data-op="pindah"></button>${OP.gagal ? `<span class="hint bad">${esc(OP.gagal)}</span>` : ''}</div>`;
@@ -1929,7 +1955,7 @@ function selPetugas(t, s) {
   return `<b>${esc(p.pic)}</b> <small class="muted">PIC</small>${p.hitung ? `<br><small class="muted">Penghitung: ${esc(p.hitung)}</small>` : ''}`;
 }
 /* selisih per item: QTY SISTEM dari Inventory Summary (tab QTY SISTEM), hitungan = jumlah semua BIN semua Tim.
-   Angka tiap BIN: hitungan 2 bila ada, kalau tidak hitungan 1. Baris kosong baru dianggap 0 sesudah Tim itu submit. */
+   Angka tiap BIN: hitungan 2 bila ada, kalau tidak hitungan 1. Baris kosong baru dianggap 0 sesudah hitungan 1 Tim itu dikunci. */
 const SL = { tim: 0, jenis: 'semua', lengkap: false, q: '', limit: 100 };
 const slStok = () => STOK && STOK.map.size ? STOK.map : null;
 /* baris Hitungan 2 per Tim (tab HITUNGAN 2): siapa yang menghitung ulang tiap BIN */
@@ -1964,7 +1990,7 @@ function daftarSelisih() {
     let x = peta.get(n); if (!x) peta.set(n, x = { item: n, cat: r.cat, h1: 0, h2: 0, total: 0, perlu: false, tunggu: new Set(), semua: new Set(), belum: new Set(), bin: [] });
     const temuan = isTmn(r), nilai = akhir(r), nol = nilai == null && !temuan && terkunci(t), isi = nilai ?? (nol ? 0 : null);
     const e = ambilUlang(t, r), h2 = r.h2 ?? (e ? e.h2 : null);
-    // BIN selisih (ada di daftar Hitungan 2; sebelum Tim submit: hitungan 1 beda dari sistem BIN) memakai hitungan 2, belum ada = 0. BIN yang cocok memakai hitungan 1.
+    // BIN selisih (ada di daftar Hitungan 2; sebelum masuk Hitungan 2: hitungan 1 beda dari sistem BIN) memakai hitungan 2, belum ada = 0. BIN yang cocok memakai hitungan 1.
     const perlu = h2 != null || (terkunci(t) && RK2.tim.has(t) ? !!e : r.sis != null && (r.fisik || 0) !== r.sis), hasil = perlu ? h2 ?? 0 : r.fisik || 0;
     const oleh2 = e ? e.oleh : h2 != null || (perlu && terkunci(t)) ? (S.kunci[t] && S.kunci[t].oleh2) || t : 0;     // siapa menghitung ulang BIN ini
     if (!temuan) { x.semua.add(r.bin); if (isi == null) x.belum.add(r.bin); }
@@ -1995,9 +2021,9 @@ function slSaring(a) {
 const slH1 = b => (b.h1t == null ? 'belum' : fmt(b.h1t)) + (b.temuan ? ' temuan' : '');
 const slH2 = b => b.h2 == null ? 'belum' : fmt(b.h2);
 const slTeks1 = b => `${b.bin} (TIM ${b.tim}: ${slH1(b)})`;          // dipakai export
-const slTeks2 = b => b.oleh2 ? `${b.bin} (TIM ${b.oleh2}: ${slH2(b)})` : `${b.bin} (belum submit: 0)`;
+const slTeks2 = b => b.oleh2 ? `${b.bin} (TIM ${b.oleh2}: ${slH2(b)})` : `${b.bin} (belum Hitungan 2: 0)`;
 const slCip = (bin, tim, hasil, ada, judul) => `<span class="sl-bin${ada ? ' isi' : ''}"${judul ? ` title="${esc(judul)}"` : ''}><b>${esc(bin)}</b> TIM ${tim} · ${hasil}</span>`;
-const slBaris = b => { const p = peran(b.tim); return `<div>${slCip(b.bin, b.tim, slH1(b), b.h1t != null, p.pic ? 'PIC ' + p.pic : '')}</div><div>${!b.perlu ? '<span class="faint">–</span>' : b.oleh2 ? slCip(b.bin, b.oleh2, slH2(b), b.h2 != null, b.pic2 ? 'Oleh ' + b.pic2 : '') : `<span class="sl-bin" title="TIM ${b.tim} belum submit hitungan 1"><b>${esc(b.bin)}</b> 0 · belum submit</span>`}</div>`; };
+const slBaris = b => { const p = peran(b.tim); return `<div>${slCip(b.bin, b.tim, slH1(b), b.h1t != null, p.pic ? 'PIC ' + p.pic : '')}</div><div>${!b.perlu ? '<span class="faint">–</span>' : b.oleh2 ? slCip(b.bin, b.oleh2, slH2(b), b.h2 != null, b.pic2 ? 'Oleh ' + b.pic2 : '') : `<span class="sl-bin" title="TIM ${b.tim} belum masuk Hitungan 2"><b>${esc(b.bin)}</b> 0 · belum Hitungan 2</span>`}</div>`; };
 function slBins(list) {
   const MAKS = 10;
   return `<div class="sl-dua"><div class="sl-kp">Hitung 1</div><div class="sl-kp">Hitung 2</div>${list.slice(0, MAKS).map(slBaris).join('')}${list.length > MAKS ? `<details><summary>${fmt(list.length - MAKS)} BIN lagi</summary><div class="sl-dua">${list.slice(MAKS).map(slBaris).join('')}</div></details>` : ''}</div>`;
@@ -2110,7 +2136,7 @@ function vJam() {
   for (let t = 1; t <= TIM_MAX; t++) {
     const s = stats(rowsOf(t)), isi = rowsOf(t).filter(r => r.fisik != null && pecahWaktu(r.ts)).map(r => r.ts.replace(' ', 'T')).sort();
     const k = terkunci(t) ? S.kunci[t] : null, rak = Object.keys(S.rak[t] || {}).sort(), p = peran(t);
-    const status = (k ? `<span class="chip info" title="Disubmit oleh ${esc(k.oleh)}">Submit ${waktuTeks(k.waktu)}</span> ` : '')
+    const status = (k ? `<span class="chip info" title="PIC ${esc(k.oleh)}">Hitungan 1 dikunci ${waktuTeks(k.waktu)}</span> ` : '')
       + (rak.length ? `<span class="chip" title="${esc(rak.sort(urutBin).join(', '))}">${fmt(rak.length)} rak terkunci</span>` : '');
     trs.push(`<tr class="${JAM.tim === t ? 'jm-on' : ''}"><td><button type="button" class="btn sm jm-tim" data-jam-tim="${t}">TIM ${t} ›</button></td><td>${p.pic ? esc(p.pic) : '<span class="faint">–</span>'}</td><td class="num">${fmt(s.filled)}<small class="muted"> / ${fmt(s.n)}</small></td><td>${isi.length ? waktuTeks(isi[0]) : '<span class="faint">–</span>'}</td><td>${isi.length ? waktuTeks(isi[isi.length - 1]) : '<span class="faint">–</span>'}</td><td>${status || '<span class="faint">–</span>'}</td></tr>`);
   }
@@ -3074,7 +3100,9 @@ const LOGO_BA = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAQDAwQD
 const BA_KEY = 'grandso2026.ba', BA_TOKO = 'DC TIGALAPAN', BA_KODE = 'DC-38ID', BA_TGL_SO = '2026-12-31';
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-let BA = { seri: 1, tgl: BA_TGL_SO, jam: '', spv: '', mgr: '', alasan: {} };
+/* penanda tangan: kunci, jabatan, nama bawaan (bisa diganti dengan mengetik di pratinjau) */
+const BA_TTD = [['asmen', 'Ass. Manager SCM', 'Adryanda Malik'], ['manajer', 'Manager SCM', 'Marwan Agus']];
+let BA = { seri: 1, tgl: BA_TGL_SO, jam: '', alasan: {} };
 try { Object.assign(BA, JSON.parse(localStorage.getItem(BA_KEY))); } catch (e) { }
 const simpanBA = () => { try { localStorage.setItem(BA_KEY, JSON.stringify(BA)); } catch (e) { } };
 const tglPecah = s => /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '') || /^(\d{4})-(\d{2})-(\d{2})/.exec(BA_TGL_SO);
@@ -3110,21 +3138,21 @@ const baKode = () => { const m = tglPecah(BA.tgl); return `BA/${BA_KODE}/${Strin
 function baKertas(h) {
   const wita = new Date(Date.now() + 8 * 36e5).toISOString(), jam = BA.jam || jamAwalSO(RI.sets);
   const kolom = (a, va, b, vb) => `<tr><td>${a}</td><td class="n">${va}</td><td>${b}</td><td class="n">${vb}</td></tr>`;
-  const ttd = (k, jabatan) => `<div><h4>${jabatan}</h4><div class="ba-ruang"></div><div class="ba-nama" contenteditable="plaintext-only" data-ttd="${k}" data-ph="Nama">${esc(BA[k])}</div></div>`;
+  const ttd = ([k, jabatan, bawaan]) => `<div><h4>${jabatan}</h4><div class="ba-ruang"></div><div class="ba-nama" contenteditable="plaintext-only" data-ttd="${k}" data-ph="Nama">${esc(BA[k] || bawaan)}</div></div>`;
   return `<div class="ba-kop"><img src="${LOGO_BA}" alt="Tigalapan Indonesia"><div><h1>BERITA ACARA STOCK OPNAME</h1><div class="ba-kode">${esc(baKode())}</div></div></div>
     <div class="ba-info"><div><span>Toko</span><b>${BA_TOKO} (${BA_KODE})</b></div><div><span>Tanggal SO</span><b>${tglPendek(BA.tgl)}${jam ? ', ' + esc(jam.replace(':', '.')) + ' WITA' : ''}</b></div><div></div><div><span>Tanggal BA</span><b>${tglPendek(wita)}, ${wita.slice(11, 16).replace(':', '.')} WITA</b></div></div>
     <p>Telah dilakukan stock opname pada toko tersebut, dengan hasil sebagai berikut:</p>
     <table class="ba-ring"><tbody>${kolom('Total Item dihitung', fmt(h.total), 'Item sesuai sistem', fmt(h.cocok))}${kolom('Item selisih', fmt(h.beda.length), 'Net selisih qty', tanda(h.net))}${kolom('Nilai kekurangan', '–', 'Nilai kelebihan', '–')}</tbody></table>
     <p>Daftar item selisih:</p>
     <table class="ba-daftar"><thead><tr><th>NAMA ITEM</th><th class="n">SYSTEM</th><th class="n">ACTUAL</th><th class="n">SELISIH</th><th>ALASAN</th></tr></thead><tbody>${h.beda.map(x => `<tr><td>${esc(x.item)}</td><td class="n">${fmt(x.sis)}</td><td class="n">${fmt(x.actual)}</td><td class="n">${tanda(x.sel)}</td><td class="ba-alasan" contenteditable="plaintext-only" data-alasan="${esc(x.item)}">${esc(BA.alasan[x.item] || '')}</td></tr>`).join('') || '<tr><td colspan="5">Tidak ada item selisih.</td></tr>'}</tbody></table>
-    <div class="ba-ttd">${ttd('spv', 'SPV Toko')}${ttd('mgr', 'Manager')}</div>`;
+    <div class="ba-ttd">${BA_TTD.map(ttd).join('')}</div>`;
 }
 function baTutup() { const el = $('#ba'); if (!el) return; el.remove(); document.body.classList.remove('ba-buka', 'lock'); }
 function baTampil() {
   baTutup();
   const h = susunBA(RI.data, RI.sets), el = document.createElement('div'); el.id = 'ba';
   const ingat = [
-    h.belumSubmit.length ? `TIM ${h.belumSubmit.join(', ')} belum submit` : '',
+    h.belumSubmit.length ? `TIM ${h.belumSubmit.join(', ')} belum masuk Hitungan 2` : '',
     h.ulang ? `${fmt(h.ulang)} baris selisih belum dihitung ulang (Hitungan 2)` : '',
     h.belum ? `${fmt(h.belum)} item belum lengkap dihitung, tidak ikut di BA` : '',
     h.luar ? `${fmt(h.luar)} item berstok tidak ada di BIN mana pun, tidak ikut di BA` : '',
