@@ -1922,17 +1922,17 @@ function slBins(list) {
 function slTabel(semua = daftarSelisih()) {
   const el = $('#sl-tabel'); if (!el) return;
   const a = slSaring(semua);
-  el.innerHTML = a.length ? `<table class="tbl sl-tbl"><thead><tr><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th><th class="num">SELISIH</th><th>BIN · TIM · HASIL</th></tr></thead><tbody>${a.slice(0, SL.limit).map(x => `<tr><td class="sl-item"><b>${esc(x.item)}</b>${x.belum.size ? `<br><small class="muted">baru ${fmt(x.semua.size - x.belum.size)} dari ${fmt(x.semua.size)} BIN dihitung</small>` : ''}${x.tanpaStok ? '<br><small class="muted">tidak ada di Inventory Summary</small>' : ''}</td><td class="num" data-l="Sistem">${fmt(x.sis)}</td><td class="num" data-l="Hitung 1">${fmt(x.h1)}</td><td class="num" data-l="Hitung 2">${x.ulang ? fmt(x.total) : '<span class="faint">–</span>'}</td><td class="num ${x.sel < 0 ? 'ri-min' : 'ri-plus'}" data-l="Selisih">${tanda(x.sel)}</td><td class="sl-wbin">${slBins(x.bin)}</td></tr>`).join('')}</tbody></table>${a.length > SL.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(SL.limit)} dari ${fmt(a.length)} item</span><button type="button" class="btn sm" data-sl="lagi">Tampilkan lagi</button></div>` : ''}`
+  el.innerHTML = a.length ? `<table class="tbl sl-tbl"><thead><tr><th>ITEM</th><th class="num">QTY SISTEM</th><th class="num">HITUNG 1</th><th class="num">HITUNG 2</th><th class="num">SELISIH</th><th>BIN · TIM · HASIL</th></tr></thead><tbody>${a.slice(0, SL.limit).map(x => `<tr><td class="sl-item"><b>${esc(x.item)}</b>${x.belum.size ? `<br><small class="muted">baru ${fmt(x.semua.size - x.belum.size)} dari ${fmt(x.semua.size)} BIN dihitung</small>` : ''}${x.tanpaStok ? '<br><small class="muted">tidak ada di file QTY SISTEM</small>' : ''}</td><td class="num" data-l="Sistem">${fmt(x.sis)}</td><td class="num" data-l="Hitung 1">${fmt(x.h1)}</td><td class="num" data-l="Hitung 2">${x.ulang ? fmt(x.total) : '<span class="faint">–</span>'}</td><td class="num ${x.sel < 0 ? 'ri-min' : 'ri-plus'}" data-l="Selisih">${tanda(x.sel)}</td><td class="sl-wbin">${slBins(x.bin)}</td></tr>`).join('')}</tbody></table>${a.length > SL.limit ? `<div class="tfoot"><span>Menampilkan ${fmt(SL.limit)} dari ${fmt(a.length)} item</span><button type="button" class="btn sm" data-sl="lagi">Tampilkan lagi</button></div>` : ''}`
     : `<div class="card-b hint">${semua.length ? 'Tidak ada item yang cocok dengan saringan.' : 'Belum ada selisih.'}</div>`;
 }
 function paintSL() {
   const el = $('#sl-body'); if (!el) return;
   const unduh = $('#sl-xlsx'); if (unduh) unduh.disabled = !slStok() || proxyPending || rkState === 'muat';
   if (!slStok()) {                               // tanpa Inventory Summary tidak ada angka sistem yang dipakai
-    let ket = 'Membaca QTY SISTEM dari Inventory Summary…';
+    let ket = 'Membaca tab QTY SISTEM…';
     if (!rkSambung()) ket = proxyPending ? 'Menyambung…' : 'Hanya bisa saat tersambung ke Google Sheets.';
     else if (stokErr) ket = `QTY SISTEM belum terbaca: ${esc(stokErr)} <button type="button" class="btn sm" data-sl="ulang">Coba lagi</button>`;
-    else if (STOK) ket = 'QTY SISTEM belum diupload. Upload file Inventory Summary di menu <a href="#/dataset">Dataset</a>.';
+    else if (STOK) ket = 'QTY SISTEM belum diupload. Upload file Inventory Adjustment di menu <a href="#/dataset">Dataset</a>.';
     el.innerHTML = `<div class="card-b hint ${stokErr ? 'bad' : ''}">${ket}</div>`;
     if (rkSambung() && !proxyPending && !perluMasuk() && !STOK && !stokErr) muatStok().then(paintSL);
     return;
@@ -1944,7 +1944,7 @@ function paintSL() {
   const jumlah = syarat => dasar.filter(syarat).reduce((n, x) => n + x.sel, 0);
   const tab = (k, label, n) => `<button type="button" data-sl="${k}" class="${SL.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
   const pilihan = [...new Set([...per.keys(), ...(SL.tim ? [SL.tim] : [])])].sort((a, b) => a - b);
-  el.innerHTML = `<div class="card-b"><div class="muted">QTY SISTEM dari Inventory Summary. Hitungan dijumlah dari semua BIN dan semua Tim; HITUNG 2 = total sesudah angka BIN yang dihitung ulang diganti. Selama masih ada BIN yang belum dihitung, selisihnya belum final.</div>
+  el.innerHTML = `<div class="card-b"><div class="muted">QTY SISTEM dari tab QTY SISTEM. Hitungan dijumlah dari semua BIN dan semua Tim; HITUNG 2 = total sesudah angka BIN yang dihitung ulang diganti. Selama masih ada BIN yang belum dihitung, selisihnya belum final.</div>
     <div class="kpis"><div class="kpi"><div class="l">Item ada selisih</div><div class="v">${fmt(dasar.length)}</div></div><div class="kpi"><div class="l">Semua BIN sudah dihitung</div><div class="v">${fmt(dasar.filter(x => !x.belum.size).length)}</div></div><div class="kpi"><div class="l">Kurang</div><div class="v ri-min">${fmt(jumlah(x => x.sel < 0))}</div></div><div class="kpi"><div class="l">Lebih</div><div class="v ri-plus">${tanda(jumlah(x => x.sel > 0))}</div></div></div>
     <div class="seg ri-seg">${tab('semua', 'Semua', dasar.length)}${tab('kurang', 'Kurang', dasar.filter(x => x.sel < 0).length)}${tab('lebih', 'Lebih', dasar.filter(x => x.sel > 0).length)}</div>
     <div class="sl-saring"><select id="sl-tim" aria-label="Tim"><option value="0">Semua Tim</option>${pilihan.map(t => `<option value="${t}" ${SL.tim === t ? 'selected' : ''}>TIM ${t} · ${fmt(per.get(t) || 0)} item</option>`).join('')}</select><input id="sl-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(SL.q)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
@@ -1954,7 +1954,7 @@ function paintSL() {
 }
 function slExcel() {
   const a = slSaring(daftarSelisih()); if (!a.length) return toast('Tidak ada selisih untuk diunduh', 'info');
-  const ket = x => [x.belum.size ? `baru ${x.semua.size - x.belum.size} dari ${x.semua.size} BIN dihitung` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : ''].filter(Boolean).join('; ');
+  const ket = x => [x.belum.size ? `baru ${x.semua.size - x.belum.size} dari ${x.semua.size} BIN dihitung` : '', x.tanpaStok ? 'tidak ada di file QTY SISTEM' : ''].filter(Boolean).join('; ');
   saveBlob('GRAND-SO-DC-2026-SELISIH-ITEM-' + stamp() + '.xlsx', buatXlsx([
     { name: 'SELISIH PER ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'HITUNG 1', 'HITUNG 2', 'SELISIH', 'BIN (TIM: HASIL)', 'KETERANGAN'], ...a.map(x => [x.item, x.cat, x.sis, x.h1, x.ulang ? x.total : '', x.sel, x.bin.map(slTeks).join('; '), ket(x)])], widths: [48, 22, 12, 10, 10, 10, 60, 30], input: [], lists: [] },
     { name: 'RINCIAN BIN', rows: [['ITEM', 'BIN', 'TIM', 'PIC', 'PENGHITUNG', 'HITUNG 1', 'HITUNG 2', 'KETERANGAN'], ...a.flatMap(x => x.bin.map(b => { const p = peran(b.tim); return [x.item, b.bin, 'TIM ' + b.tim, p.pic || '', p.hitung || '', b.h1 ?? '', b.h2 ?? '', [b.temuan ? 'item temuan' : '', b.isi == null ? 'belum dihitung' : ''].filter(Boolean).join('; ')]; }))], widths: [48, 10, 9, 24, 24, 10, 10, 20], input: [], lists: [] }
@@ -2363,7 +2363,7 @@ function paintUpload() {
   const el = $('#up-body'); if (!el) return;
   impRes = null;
   if (dsBusy) { el.innerHTML = `<div class="sy-box"><b>${esc(dsBusy)}</b><div class="hint">Jangan tutup halaman ini sampai selesai.</div></div>`; return; }
-  if (!UPL) { el.innerHTML = `<div class="hint">File asli (sheet <b>Item per Blok</b>: Blok, Kategori Bin, Bin, Item Name, Category, Saldo) langsung dibagi ke TIM, dan nama item disesuaikan otomatis dari <b>Master Item</b>. Format lain: judul kolom <b>BIN</b> dan <b>ITEM</b>, sebaiknya juga <b>CATEGORY</b> dan <b>QTY SISTEM</b>, dengan sheet <b>TIM 1</b> … <b>TIM 10</b> atau kolom <b>TIM</b>.</div>`; return; }
+  if (!UPL) { el.innerHTML = `<div class="hint">File asli (sheet <b>Item per Blok</b>: Blok, Kategori Bin, Bin, Item Name, Category, Saldo) langsung dibagi ke TIM, dan nama item disesuaikan otomatis dari <b>Master Item</b>. Format lain: judul kolom <b>BIN</b> dan <b>ITEM</b>, sebaiknya juga <b>CATEGORY</b> dan <b>QTY SISTEM</b>, dengan sheet <b>TIM 1</b> … <b>TIM 10</b> atau kolom <b>TIM</b>. File <b>Inventory Adjustment</b> juga bisa dipilih di sini: dibaca sebagai QTY SISTEM, tanpa mengubah dataset BIN.</div>`; return; }
   const kepala = `<div class="sum"><span class="chip">${esc(UPL.name)}</span><button type="button" class="btn sm" data-up="clear">Batal / ganti file</button></div>`;
   if (!UPL.siap) { el.innerHTML = kepala + '<div class="hint">Membaca Master Item dan Item Library…</div>'; return; }
   const ts = timSheets(), r = readUpload(), ready = !r.error && !r.need && r.rows.length > 0;
@@ -2768,7 +2768,41 @@ on('change', '#ck-f', t => { const f = t.files[0]; t.value = ''; if (f) bukaPerb
 /* ---------- QTY SISTEM per item (kolom Ending dari Inventory Summary) ---------- */
 const STOK_NAMA = ['NAME - VARIANT', 'ITEMS NAME - VARIANT', 'ITEM NAME', 'NAMA ITEM', 'ITEM'];
 const STOK_QTY = ['ENDING', 'QTY ENDING', 'ENDING STOCK', 'QTY SISTEM'];
+/* template Inventory Adjustment Moka: In Stock = QTY SISTEM; barisnya disimpan utuh untuk export */
+const NOTE_ADJ = 'HASIL GRAND SO 2026';
+function headAdj(rows) {
+  return rows.slice(0, 10).findIndex(r => { const h = r.map(normT), ada = a => h.some(x => x.startsWith(a)); return ada('ITEM NAME') && ada('IN STOCK') && ada('ACTUAL STOCK'); });
+}
+const namaAdj = (r, k) => normT(k.varian >= 0 && String(r[k.varian] || '').trim() ? `${r[k.nama]} - ${r[k.varian]}` : r[k.nama]);
+function bacaAdj(rows) {
+  const at = headAdj(rows); if (at < 0) return null;
+  const h = rows[at].map(normT), kol = a => h.findIndex(x => x.startsWith(a));
+  const k = { nama: kol('ITEM NAME'), varian: kol('VARIANT NAME'), stok: kol('IN STOCK'), aktual: kol('ACTUAL STOCK'), note: kol('NOTE') };
+  const isi = rows.slice(at + 1).filter(r => normT(r[k.nama])), map = new Map(); let lewat = 0;
+  for (const r of isi) {
+    const q = toNum(r[k.stok]); if (q == null || Number.isNaN(q)) { lewat++; continue; }
+    const n = namaAdj(r, k), x = map.get(n); if (x) x.qty += q; else map.set(n, { cat: '', qty: q });
+  }
+  return map.size ? { map, lewat, adj: { head: rows[at], rows: isi, k } } : { error: 'Tidak ada angka In Stock yang bisa dibaca.' };
+}
+/* export = template apa adanya; hanya Actual Stock (total semua BIN semua Tim) dan Note yang diisi.
+   Item yang belum dihitung, atau masih ada BIN-nya yang belum dihitung, dikosongkan supaya stoknya tidak berubah saat diimport */
+function susunAdj(adj, items) {
+  const peta = new Map(items.map(x => [x.item, x])), dipakai = new Set(), k = adj.k;
+  let diisi = 0, sebagian = 0;
+  const rows = adj.rows.map(asli => {
+    const r = asli.slice(), n = namaAdj(r, k), x = peta.get(n); dipakai.add(n);
+    const hitung = x ? x.lokasi.filter(b => b.isi != null) : [], kurang = !!x && x.lokasi.some(b => b.isi == null && !b.temuan);
+    const isi = hitung.length > 0 && !kurang;
+    if (isi) diisi++; else if (hitung.length) sebagian++;
+    r[k.aktual] = isi ? String(hitung.reduce((a, b) => a + b.isi, 0)) : '';
+    if (k.note >= 0) r[k.note] = isi ? NOTE_ADJ : '';
+    return r;
+  });
+  return { rows: [adj.head, ...rows], diisi, sebagian, takAda: items.filter(x => !dipakai.has(x.item) && x.lokasi.some(b => b.isi)) };
+}
 function headStok(rows) {              // baris judul file qty sistem, -1 bila bukan (file dataset punya kolom BIN)
+  const adj = headAdj(rows); if (adj >= 0) return adj;
   for (let i = 0; i < Math.min(rows.length, 10); i++) {
     const h = rows[i].map(normT);
     if (!ALIAS.bin.some(a => h.includes(a)) && STOK_NAMA.some(a => h.includes(a)) && STOK_QTY.some(a => h.includes(a))) return i;
@@ -2776,8 +2810,9 @@ function headStok(rows) {              // baris judul file qty sistem, -1 bila b
   return -1;
 }
 function bacaStok(rows) {
+  const adj = bacaAdj(rows); if (adj) return adj;
   const at = headStok(rows);
-  if (at < 0) return { error: 'Judul kolom nama item (Name - Variant) dan Ending tidak ditemukan. Pakai file Inventory Summary.' };
+  if (at < 0) return { error: 'Judul kolom nama item (Name - Variant) dan Ending tidak ditemukan. Pakai file Inventory Adjustment atau Inventory Summary.' };
   const h = rows[at].map(normT), kol = al => h.indexOf(al.find(x => h.includes(x)));
   const iN = kol(STOK_NAMA), iQ = kol(STOK_QTY), iC = kol(['CATEGORY', 'KATEGORI']);
   const map = new Map(); let lewat = 0;
@@ -2787,6 +2822,12 @@ function bacaStok(rows) {
     const x = map.get(n); if (x) x.qty += q; else map.set(n, { cat: iC < 0 ? '' : normT(r[iC]), qty: q });
   }
   return map.size ? { map, lewat } : { error: 'Tidak ada angka Ending yang bisa dibaca.' };
+}
+const ADJ_KEY = 'grandso2026.adj';
+let ADJ = null; try { ADJ = JSON.parse(localStorage.getItem(ADJ_KEY)); } catch (e) { }
+function simpanAdj(file, a) {
+  ADJ = { file, ...a };
+  try { localStorage.setItem(ADJ_KEY, JSON.stringify(ADJ)); } catch (e) { toast('File Adjustment hanya diingat selama halaman ini terbuka', 'info'); }
 }
 let STOK = null, stokErr = '', stokBaru = null, stokSibuk = '';     // STOK = isi tab QTY SISTEM; stokBaru = file yang belum diupload
 let stokJalan = null;                 // satu pembacaan saja sekaligus
@@ -2815,20 +2856,25 @@ function paintStok() {
         ${tanpa.length ? `<div class="hint" style="margin-bottom:6px">QTY SISTEM dianggap 0: ${nama(tanpa)}</div>` : ''}
         ${b.luar.length ? `<div class="hint" style="margin-bottom:6px">Tidak ada di BIN mana pun (${fmt(b.luar.reduce((a, x) => a + x.sis, 0))} pcs): ${nama(b.luar)}</div>` : ''}`;
     }
-    el.innerHTML = `<div class="sum">${chip('', esc(s.file))}${chip('info', fmt(s.map.size) + ' item')}${chip('info', 'total Ending ' + fmt(totalStok(s.map)))}${s.lewat ? chip('warn', fmt(s.lewat) + ' baris tanpa angka') : ''}</div>${banding}
+    el.innerHTML = `<div class="sum">${chip('', esc(s.file))}${chip('info', fmt(s.map.size) + ' item')}${chip('info', (s.adj ? 'total In Stock ' : 'total Ending ') + fmt(totalStok(s.map)))}${s.lewat ? chip('warn', fmt(s.lewat) + ' baris tanpa angka') : ''}</div>${banding}
       <div class="acts" style="margin-top:10px"><button type="button" class="btn pri big" data-stok="kirim">Upload ke Google Sheet</button><button type="button" class="btn" data-stok="batal">Batal / ganti file</button></div>`;
     return;
   }
   let ket = 'Membaca tab QTY SISTEM…';
   if (stokErr) ket = `<span class="hint bad">${esc(stokErr)}</span>`;
   else if (STOK) ket = STOK.map.size ? `Di Google Sheet: <b>${fmt(STOK.map.size)}</b> item, total <b>${fmt(totalStok(STOK.map))}</b> pcs${STOK.file ? ` dari ${esc(STOK.file)}` : ''}${STOK.waktu ? `, diupload ${esc(STOK.waktu)}` : ''}.` : 'Belum pernah diupload. QTY SISTEM di tab PIC dan di rekap masih dijumlah dari dataset per BIN.';
-  el.innerHTML = `<label class="drop" id="stok-drop"><input type="file" id="stok-f" accept=".csv,.xlsx,.xlsm,.tsv,.txt" hidden><b>Pilih file Inventory Summary</b><span>dibaca kolom Name - Variant dan Ending</span></label><div class="hint" style="margin-top:8px">${ket}</div>`;
+  el.innerHTML = `<label class="drop" id="stok-drop"><input type="file" id="stok-f" accept=".csv,.xlsx,.xlsm,.tsv,.txt" hidden><b>Pilih file Inventory Adjustment</b><span>dibaca kolom Item Name dan In Stock (Inventory Summary juga bisa)</span></label><div class="hint" style="margin-top:8px">${ket}</div>${ADJ ? `<div class="hint" style="margin-top:4px">Bentuk Unduh Excel di perangkat ini: <b>${esc(ADJ.file)}</b> (${fmt(ADJ.rows.length)} item).</div>` : ''}`;
 }
 async function pilihStok(file, rows) {
   const r = bacaStok(rows);
   if (r.error) return infoBox('File belum bisa dipakai', esc(r.error));
-  const s = stokBaru = { file, map: r.map, lewat: r.lewat, banding: null };
-  paintStok(); $('#stok-card') && $('#stok-card').scrollIntoView({ block: 'start' });
+  if (r.adj) {                                        // bentuknya dipakai lagi oleh Unduh Excel
+    simpanAdj(file, r.adj);
+    if (!STOK) await muatStok();                      // file Adjustment tanpa CATEGORY: pakai yang sudah ada di tab QTY SISTEM
+    for (const [n, x] of r.map) x.cat = (STOK && STOK.map.get(n) || {}).cat || '';
+  }
+  const s = stokBaru = { file, map: r.map, lewat: r.lewat, adj: !!r.adj, banding: null };
+  paintStok(); paintRI(); $('#stok-card') && $('#stok-card').scrollIntoView({ block: 'start' });
   try { const data = await ambilSemuaTim(); s.banding = susunRekap(data, s.map); } catch (e) { s.banding = { error: e.message }; }
   if (stokBaru === s) paintStok();
 }
@@ -2906,12 +2952,12 @@ function paintRI() {
   if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.sibuk ? 'Memuat…' : RI.data ? 'Muat ulang' : RI.err ? 'Coba lagi' : 'Tampilkan'; }
   if (unduh) unduh.disabled = !!RI.sibuk || !RI.data;
   const wos = $('#ri-wos'); if (wos) wos.disabled = !!RI.sibuk || !RI.data;
-  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Semua item Inventory Summary ditambah item dataset: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
+  if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Semua item file QTY SISTEM ditambah item dataset: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
   const mencari = document.activeElement && document.activeElement.id === 'ri-q';
   const d = RI.data, jml = k => d.items.filter(RI_SARING[k]).length;
   const total = d.items.reduce((a, x) => a + x.sis, 0), input = d.items.reduce((a, x) => a + (x.input || 0), 0), sel = d.items.reduce((a, x) => a + (x.sel || 0), 0);
   const tab = (k, label, n) => `<button type="button" data-ri="${k}" class="${RI.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
-  el.innerHTML = `<div class="card-b"><div class="muted">Per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. QTY SISTEM ${d.pakaiStok ? 'dari Inventory Summary (tab QTY SISTEM)' : '<b>masih dijumlah dari dataset per BIN</b> (belum upload QTY SISTEM)'}.${RI.sibuk ? ' <b>Memperbarui…</b>' : ''}${RI.err ? ` <span class="hint bad">Gagal memperbarui: ${esc(RI.err)}</span>` : ''}</div>
+  el.innerHTML = `<div class="card-b"><div class="muted">Per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. QTY SISTEM ${d.pakaiStok ? 'dari tab QTY SISTEM' : '<b>masih dijumlah dari dataset per BIN</b> (belum upload QTY SISTEM)'}.${RI.sibuk ? ' <b>Memperbarui…</b>' : ''}${RI.err ? ` <span class="hint bad">Gagal memperbarui: ${esc(RI.err)}</span>` : ''}</div>
     <div class="kpis"><div class="kpi"><div class="l">Item</div><div class="v">${fmt(d.items.length)}</div><div class="s">${fmt(jml('isi'))} sudah diinput</div></div><div class="kpi"><div class="l">Qty sistem</div><div class="v">${fmt(total)}</div></div><div class="kpi"><div class="l">Qty input</div><div class="v">${fmt(input)}</div></div><div class="kpi"><div class="l">Selisih</div><div class="v">${tanda(sel)}</div><div class="s">dari item yang sudah diinput</div></div></div>
     <div class="seg ri-seg">${tab('semua', 'Semua', d.items.length)}${tab('selisih', 'Ada selisih', jml('selisih'))}${tab('isi', 'Sudah diinput', jml('isi'))}${tab('belum', 'Belum diinput', jml('belum'))}${d.luar.length ? tab('luar', 'Tidak ada di dataset', d.luar.length) : ''}</div>
     <div class="ck-cari" style="margin-bottom:8px"><input id="ri-q" class="flt" type="search" placeholder="Cari item atau kategori…" value="${esc(RI.q)}" autocomplete="off"></div><div id="ri-tabel"></div></div>`;
@@ -2939,13 +2985,15 @@ async function muatRekapItem() {
   if (gen !== RI.gen) autoRekapItem();                        // Sheet berubah selagi diambil
 }
 function riExcel() {
-  const d = RI.data; if (!d || !d.items.length) return toast('Belum ada data', 'info');
-  const ket = x => [x.input == null && x.lokasi.some(b => b.isi == null) ? 'belum diinput' : '', x.input != null && x.terisi < x.baris ? `baru ${x.terisi} dari ${x.baris} baris terisi` : '', x.tanpaStok ? 'tidak ada di Inventory Summary' : '', x.luar ? 'tidak ada di dataset' : ''].filter(Boolean).join('; ');
-  const lokasi = x => [...x.lokasi].sort((a, b) => (a.isi == null) - (b.isi == null) || urutBin(a.bin, b.bin)).map(slTeks).join('; ');   // yang sudah dihitung di depan
-  saveBlob('GRAND-SO-DC-2026-REKAP-ITEM-' + stamp() + '.xlsx', buatXlsx([        // belum diinput ditulis 0, selisihnya ikut dihitung
-    { name: 'REKAP ITEM', rows: [['ITEM', 'CATEGORY', 'QTY SISTEM', 'QTY INPUT', 'SELISIH', 'BIN (TIM: HASIL)', 'KETERANGAN'], ...d.items.map(x => [x.item, x.cat, x.sis, x.input || 0, (x.input || 0) - x.sis, lokasi(x), ket(x)])], widths: [48, 22, 14, 12, 10, 60, 34], input: [], lists: [] }
-  ]));
-  toast(fmt(d.items.length) + ' item diexport');
+  if (!ADJ) return infoBox('File Adjustment belum ada di perangkat ini', 'Pilih dulu file <b>Inventory Adjustment Template</b> di kartu <b>Upload QTY SISTEM</b>. Sesudah itu Unduh Excel bisa dipakai.');
+  const d = RI.data; if (!d) return toast('Belum ada data', 'info');
+  const h = susunAdj(ADJ, d.items);
+  download('GRAND-SO-DC-2026-ADJUSTMENT-' + stamp() + '.csv', toCSV(h.rows) + '\r\n', 'text/csv', false);      // tanpa BOM, sama dengan file aslinya
+  if (!h.sebagian && !h.takAda.length) return toast(fmt(h.diisi) + ' item terisi Actual Stock');
+  const jml = x => x.lokasi.reduce((a, b) => a + (b.isi || 0), 0);
+  infoBox('Sudah diunduh', `<b>${fmt(h.diisi)}</b> item terisi Actual Stock.`
+    + (h.sebagian ? `<br><br><b>${fmt(h.sebagian)}</b> item dikosongkan karena masih ada BIN-nya yang belum dihitung.` : '')
+    + (h.takAda.length ? `<br><br><b>${fmt(h.takAda.length)}</b> item yang dihitung tidak ada di file Adjustment, jadi tidak ikut: ${h.takAda.slice(0, 20).map(x => `${esc(x.item)} (${fmt(jml(x))})`).join('; ')}${h.takAda.length > 20 ? '; …' : ''}` : ''));
 }
 /* export WOS: satu baris per BIN + ITEM dari semua Tim. QTY FISIK = hitungan 2 bila ada; yang belum dihitung ditulis 0. Reject di bawah */
 function susunWos(datasets) {
@@ -2981,7 +3029,7 @@ function vDataset() {
     <label class="drop" id="drop" ${dsBusy ? 'hidden' : ''}><input type="file" id="imp-f" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden><b>Pilih file Excel atau CSV</b><span>atau seret file ke sini</span></label>
     <details class="paste" ${dsBusy ? 'hidden' : ''}><summary>Atau tempel data dari Excel / Google Sheets</summary><textarea id="imp-x" rows="6" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></details>
     <div id="up-body" class="prev"></div></div></div>
-  <div class="card" id="stok-card"><div class="card-h"><h3>Upload QTY SISTEM</h3><span class="sub">Inventory Summary (.csv atau .xlsx), dipakai tab PIC dan rekap</span></div><div class="card-b" id="stok-body"></div></div>
+  <div class="card" id="stok-card"><div class="card-h"><h3>Upload QTY SISTEM</h3><span class="sub">Inventory Adjustment Template (.csv), dipakai rekap dan Unduh Excel</span></div><div class="card-b" id="stok-body"></div></div>
   <div class="card"><div class="card-h"><h3>Rekap per item</h3><div class="r"><button type="button" class="btn sm" id="ri-xlsx">Unduh Excel</button><button type="button" class="btn sm" id="ri-wos">Export WOS</button><button type="button" class="btn sm pri" id="ri-muat">Tampilkan</button></div></div><div id="ri-body"></div></div>
   <div class="card"><div class="card-h"><h3>${on ? 'Dataset di Google Sheet' : 'Dataset per Tim'}</h3>${on ? '<div class="r"><button type="button" class="btn sm" data-ds="reload">Muat ulang</button><button type="button" class="btn sm dng" data-ds="wipe" id="ds-wipe" disabled>Hapus semua dataset</button></div>' : ''}</div><div id="ds-table"></div></div>
   <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><label class="btn sm" style="cursor:pointer">Upload perbaikan<input type="file" id="ck-f" accept=".xlsx,.xlsm,.csv" hidden></label><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
