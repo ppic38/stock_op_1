@@ -174,7 +174,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.6';
+var VERSION = '1.9.7';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -186,6 +186,7 @@ var CFG = {
   HEADER_ROW: 1,                 // baris judul kolom
   STATUS_EXISTING: 'EXISTING',
   STATUS_TEMUAN: 'BARANG TEMUAN',
+  STATUS_NOMOKA: 'NO MOKA',       // item dataset yang tidak ada di daftar MOKA (tab QTY SISTEM)
   PETUGAS_SHEET: 'PETUGAS',      // opsional: kolom A nama petugas, kolom B timnya (mis. TIM 1)
   ARCHIVE_PREFIX: 'ARSIP ',      // salinan tab TIM sebelum dataset diganti / dihapus dari aplikasi
   ARCHIVE_KEEP: 3,               // jumlah salinan yang disimpan per TIM
@@ -325,7 +326,7 @@ function actionDataset_(p) {
   for (var i = 0; i < t.n; i++) {
     var b = clean_(bin[i]), it = clean_(item[i]);
     if (!b && !it) continue;
-    var st = /TEMUAN/i.test(String(sta[i])) ? CFG.STATUS_TEMUAN : CFG.STATUS_EXISTING;
+    var st = /TEMUAN/i.test(String(sta[i])) ? CFG.STATUS_TEMUAN : /NO ?MOKA/i.test(String(sta[i])) ? CFG.STATUS_NOMOKA : CFG.STATUS_EXISTING;
     var f = toInt_(fis[i]);
     rows.push({
       r: t.first + i, bin: b, item: it, cat: clean_(cat[i]),
@@ -478,7 +479,7 @@ function actionSubmit_(p) {
     rekam(bin[idx], item[idx], fis[idx], v);
     ubahAngka_(diubah, tsStr_(x.ts, now), tim, '1', bin[idx], item[idx], fis[idx], v, clean_(x.nama) || nama, nam[idx]);
     fis[idx] = v; nam[idx] = clean_(x.nama) || nama; wak[idx] = tsStr_(x.ts, now);
-    if (sta) {
+    if (sta && !/NO ?MOKA/i.test(String(sta[idx]))) {
       var s = statusOf_(x.status);
       sta[idx] = s || (clean_(sta[idx]) ? sta[idx] : CFG.STATUS_EXISTING);
     }
@@ -621,7 +622,7 @@ function actionBaris_(p) {
     putText_(t, 'BIN', baris, b);
     putText_(t, 'ITEM', baris, it);
     if (C.CAT) putText_(t, 'CAT', baris, c);
-    if (C.STATUS) putText_(t, 'STATUS', baris, CFG.STATUS_EXISTING);
+    if (C.STATUS) putText_(t, 'STATUS', baris, statusItem_(moka_(), it));
     if (C.SEL) t.sheet.getRange(baris, C.SEL).setValue(selFormula_(t, baris));
     logBaris_(tim, nama, now, 'TAMBAH: ' + [b, it, c].join(' | '));
     sesudah(b, it, '', '');
@@ -857,7 +858,8 @@ function actionImport_(p) {
     put('CAT', function (r) { return r[2]; });
     put('SIS', function (r) { return r[3]; });
     put('SEL', function (r, j) { return selFormula_(t, start + j); });
-    put('STATUS', function () { return CFG.STATUS_EXISTING; });
+    var moka = moka_();
+    put('STATUS', function (r) { return statusItem_(moka, r[1]); });
   }
   var ver = (p.lanjutan || mode === 'tambah') ? datasetVer_(tim) : gantiVer_(tim);
   logBaris_(tim, nama, now, 'IMPORT (' + mode + '): ' + baris.length + ' baris' + (arsip ? ', isi lama di tab ' + arsip : ''));
@@ -964,10 +966,11 @@ function tulisH2_(daftar) {
   if (sh.getMaxRows() < tinggi) sh.insertRowsAfter(sh.getMaxRows(), tinggi - sh.getMaxRows());
   sh.getRange(1, 1, 1, lebar).setValues([H2_HEAD]).setFontWeight('bold');
   if (daftar.length) {
+    var moka = moka_();
     H2_TEKS.forEach(function (c) { sh.getRange(2, c, daftar.length, 1).setNumberFormat('@'); });
     sh.getRange(2, 1, daftar.length, lebar).setValues(daftar.map(function (x) {
       return ['TIM ' + x.tim, x.bin, x.item, x.cat, x.sis, x.h1 === null ? '' : x.h1, x.h2 === null ? '' : x.h2, x.h2 === null ? '' : x.h2 - x.sis,
-              x.temuan ? CFG.STATUS_TEMUAN : CFG.STATUS_EXISTING, x.pic1, x.pic2, x.waktu,
+              x.temuan ? CFG.STATUS_TEMUAN : statusItem_(moka, x.item), x.pic1, x.pic2, x.waktu,
               x.khusus ? 'TIM ' + x.khusus : '', x.rakOleh || '', x.rakWaktu || '', x.subOleh || '', x.subWaktu || ''];
     }));
   }
@@ -1618,8 +1621,43 @@ function actionStokSimpan_(p) {
   var sh = tulisTabel_(CFG.STOK_SHEET, ['ITEM', 'CATEGORY', 'QTY SISTEM'], hasil, 2);
   sh.getRange(1, 6, 2, 1).setNumberFormat('@');
   sh.getRange(1, 5, 2, 2).setValues([['FILE', namaAman_(p.file)], ['DIUPLOAD', now]]);
-  logBaris_(0, nama, now, 'QTY SISTEM: ' + hasil.length + ' item dari ' + clean_(p.file));
-  return { ok: true, ditulis: hasil.length, waktu: now };
+  var moka = {};
+  hasil.forEach(function (m) { moka['~' + norm_(m[0])] = true; });
+  var ditandai = tandaiMoka_(moka);
+  logBaris_(0, nama, now, 'QTY SISTEM: ' + hasil.length + ' item dari ' + clean_(p.file) + '; STATUS diubah di ' + ditandai + ' baris');
+  return { ok: true, ditulis: hasil.length, waktu: now, ditandai: ditandai };
+}
+
+/* daftar nama item di MOKA = kolom ITEM tab QTY SISTEM; null bila belum pernah diupload */
+function moka_() {
+  var sh = ss_().getSheetByName(CFG.STOK_SHEET);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues(), ada = {}, n = 0;
+  for (var i = 0; i < v.length; i++) { var k = norm_(v[i][0]); if (k) { ada['~' + k] = true; n++; } }
+  return n ? ada : null;
+}
+
+function statusItem_(moka, item) {
+  return moka && !moka['~' + norm_(item)] ? CFG.STATUS_NOMOKA : CFG.STATUS_EXISTING;
+}
+
+// kolom STATUS tiap tab TIM mengikuti daftar MOKA: EXISTING <-> NO MOKA. Barang temuan tidak disentuh.
+function tandaiMoka_(moka) {
+  var n = 0;
+  for (var tim = 1; tim <= CFG.TIM_MAX; tim++) {
+    if (!findTab_(tim)) continue;
+    var t = openTab_(tim, false);
+    if (!t.col.STATUS || t.n < 1) continue;
+    var item = readCol_(t, 'ITEM', true), sta = readCells_(t, 'STATUS'), ubah = 0;
+    for (var i = 0; i < t.n; i++) {
+      if (!clean_(item[i]) || /TEMUAN/i.test(String(sta[i]))) continue;
+      var s = statusItem_(moka, item[i]);
+      if (sta[i] !== s) { sta[i] = s; ubah++; }
+    }
+    if (ubah) writeCells_(t, 'STATUS', sta, 0, t.n - 1);
+    n += ubah;
+  }
+  return n;
 }
 
 /* ===================================================================
