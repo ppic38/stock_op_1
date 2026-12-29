@@ -2905,6 +2905,7 @@ function paintRI() {
   const muat = $('#ri-muat'), unduh = $('#ri-xlsx');
   if (muat) { muat.disabled = !!RI.sibuk; muat.textContent = RI.sibuk ? 'Memuat…' : RI.data ? 'Muat ulang' : RI.err ? 'Coba lagi' : 'Tampilkan'; }
   if (unduh) unduh.disabled = !!RI.sibuk || !RI.data;
+  const wos = $('#ri-wos'); if (wos) wos.disabled = !!RI.sibuk || !RI.data;
   if (!RI.data) { el.innerHTML = `<div class="card-b hint ${RI.err && !RI.sibuk ? 'bad' : ''}">${esc(RI.sibuk || RI.err || 'Semua item Inventory Summary ditambah item dataset: QTY SISTEM, QTY yang diinput, dan selisihnya.')}</div>`; return; }
   const mencari = document.activeElement && document.activeElement.id === 'ri-q';
   const d = RI.data, jml = k => d.items.filter(RI_SARING[k]).length;
@@ -2930,7 +2931,7 @@ async function muatRekapItem() {
       stok = STOK && STOK.map;
     } else data = new Map(Array.from({ length: TIM_MAX }, (_, i) => [i + 1, Object.assign(rowsOf(i + 1).map(r => ({ bin: r.bin, item: r.item, cat: r.cat, sis: r.sis, fisik: r.fisik, h2: r.h2, temuan: isTmn(r) })), { terkunci: terkunci(i + 1) })]));
     if (gen === RI.gen) {
-      RI.data = susunRekap(data, stok); RI.at = Date.now();
+      RI.data = susunRekap(data, stok); RI.sets = data; RI.at = Date.now();
       if (RI.jenis === 'luar' && !RI.data.luar.length) RI.jenis = 'semua';
     }
   } catch (e) { if (gen === RI.gen) RI.err = e.message; }
@@ -2946,7 +2947,19 @@ function riExcel() {
   ]));
   toast(fmt(d.items.length) + ' item diexport');
 }
+/* export WOS: satu baris per BIN + ITEM dari semua Tim. QTY FISIK = hitungan 2 bila ada; yang belum dihitung ditulis 0. Reject di bawah */
+function susunWos(datasets) {
+  const semua = [].concat(...datasets.values()).sort((a, b) => isReject(a) - isReject(b) || urutBin(a.bin, b.bin) || a.temuan - b.temuan || a.item.localeCompare(b.item));
+  return [HEAD, ...semua.map(r => { const fisik = akhir(r) ?? 0, sis = r.sis || 0; return [r.bin, r.item, r.cat, sis, fisik, fisik - sis, r.temuan ? ST_TMN : ST_EX]; })];
+}
+function wosExcel() {
+  const rows = RI.data && RI.sets ? susunWos(RI.sets) : [];
+  if (rows.length < 2) return toast('Belum ada data', 'info');
+  saveBlob('GRAND-SO-DC-2026-WOS-' + stamp() + '.xlsx', buatXlsx([{ name: 'WOS', rows, widths: [12, 48, 22, 12, 12, 10, 16], input: [], lists: [] }]));
+  toast(fmt(rows.length - 1) + ' baris diexport');
+}
 on('click', '#ri-muat', () => muatRekapItem());
+on('click', '#ri-wos', () => wosExcel());
 on('click', '#ri-xlsx', () => riExcel());
 on('click', '[data-ri]', b => { RI.jenis = b.dataset.ri; paintRI(); });
 on('input', '#ri-q', t => { RI.q = t.value; riTabel(); });
@@ -2969,7 +2982,7 @@ function vDataset() {
     <details class="paste" ${dsBusy ? 'hidden' : ''}><summary>Atau tempel data dari Excel / Google Sheets</summary><textarea id="imp-x" rows="6" class="mono" style="font-size:12.5px" placeholder="BIN&#9;ITEM&#9;CATEGORY&#9;QTY SISTEM&#10;A1.1&#9;KAOS CONTOH HITAM M&#9;COMBED 24S&#9;120"></textarea></details>
     <div id="up-body" class="prev"></div></div></div>
   <div class="card" id="stok-card"><div class="card-h"><h3>Upload QTY SISTEM</h3><span class="sub">Inventory Summary (.csv atau .xlsx), dipakai tab PIC dan rekap</span></div><div class="card-b" id="stok-body"></div></div>
-  <div class="card"><div class="card-h"><h3>Rekap per item</h3><div class="r"><button type="button" class="btn sm" id="ri-xlsx">Unduh Excel</button><button type="button" class="btn sm pri" id="ri-muat">Tampilkan</button></div></div><div id="ri-body"></div></div>
+  <div class="card"><div class="card-h"><h3>Rekap per item</h3><div class="r"><button type="button" class="btn sm" id="ri-xlsx">Unduh Excel</button><button type="button" class="btn sm" id="ri-wos">Export WOS</button><button type="button" class="btn sm pri" id="ri-muat">Tampilkan</button></div></div><div id="ri-body"></div></div>
   <div class="card"><div class="card-h"><h3>${on ? 'Dataset di Google Sheet' : 'Dataset per Tim'}</h3>${on ? '<div class="r"><button type="button" class="btn sm" data-ds="reload">Muat ulang</button><button type="button" class="btn sm dng" data-ds="wipe" id="ds-wipe" disabled>Hapus semua dataset</button></div>' : ''}</div><div id="ds-table"></div></div>
   <div class="card"><div class="card-h"><h3>Cocokkan dengan Item Library</h3><div class="r"><label class="btn sm" style="cursor:pointer">Upload perbaikan<input type="file" id="ck-f" accept=".xlsx,.xlsm,.csv" hidden></label><button type="button" class="btn sm pri" id="ck-run">Periksa sekarang</button></div></div><div id="ck-body"></div></div>
   <div class="grid2" style="margin-top:0">
