@@ -163,7 +163,7 @@
    action "oper_bin" memindahkan semua baris BIN terpilih (beserta angkanya)
    dari satu tab TIM ke tab TIM lain; dicatat di tab OPER BIN.
    action "atur_item2" menunjuk Tim penghitung ulang per baris HITUNGAN 2
-   (kolom PENGHITUNG KHUSUS; kosong = ikut Tim bawaan).
+   (kolom DIHITUNG OLEH; kosong = belum dibagikan, tidak tampil di Tim mana pun).
 
  CATATAN UNTUK APLIKASI HTML (CORS)
  ----------------------------------
@@ -174,7 +174,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.7';
+var VERSION = '1.9.8';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -202,6 +202,7 @@ var CFG = {
   PASS_SHEET: 'PASS TIM',        // password tiap TIM (kolom A TIM, kolom B password), hanya dibaca
   RAK_SHEET: 'KUNCI RAK',        // rak yang dikunci (TIM, rak mis. E1, oleh, waktu)
   RAK2_SHEET: 'KUNCI RAK HITUNGAN 2', // sama, untuk rak hitungan 2 (TIM = pemilik datanya)
+  BAGI2_SHEET: 'INGATAN HITUNGAN 2', // Tim penghitung dari baris yang sedang keluar dari HITUNGAN 2, dipakai lagi bila barisnya masuk kembali
   P2_SHEET: 'BUKA HITUNGAN 2',   // Hitungan 2 sudah dibuka kuncinya oleh admin atau belum
   MAX_ROWS_PER_REQUEST: 3000
 };
@@ -260,8 +261,8 @@ function handle_(act, p) {
     if (!pw || capPass_(ts, pw) !== String(p.cap || '')) return { ok: false, masukTim: ts, error: 'Password TIM ' + ts + ' sudah diganti. Masuk lagi.' };
   }
   if (act === 'masuk_tim') return actionMasukTim_(p);
-  if (act === 'kunci_rak') return withLock_(function () { return actionKunciRak_(p); });
-  if (act === 'buka_rak') return withLock_(function () { return actionBukaRak_(p); });
+  if (act === 'kunci_rak') return withLock_(function () { tandaiH2_(); return actionKunciRak_(p); });
+  if (act === 'buka_rak') return withLock_(function () { tandaiH2_(); return actionBukaRak_(p); });
   if (act === 'part2_status') return actionPart2Status_();
   if (act === 'part2_atur') return withLock_(function () { return actionPart2Atur_(p); });
   if (act === 'kunci_rak2') return withLock_(function () { return actionKunciRak2_(p); });
@@ -270,28 +271,28 @@ function handle_(act, p) {
   if (act === 'status') return actionStatus_();
   if (act === 'petugas') return actionPetugas_();
   if (act === 'petugas_tambah') return withLock_(function () { return actionPetugasTambah_(p); });
-  if (act === 'import') return withLock_(function () { return actionImport_(p); });
-  if (act === 'kosongkan') return withLock_(function () { return actionKosongkan_(p); });
-  if (act === 'submit') return withLock_(function () { return actionSubmit_(p); });
-  if (act === 'baris') return withLock_(function () { return actionBaris_(p); });
-  if (act === 'kunci') return withLock_(function () { return actionKunci_(p); });
-  if (act === 'buka_kunci') return withLock_(function () { return actionBukaKunci_(p); });
+  if (act === 'import') return withLock_(function () { tandaiH2_(); return actionImport_(p); });
+  if (act === 'kosongkan') return withLock_(function () { tandaiH2_(); return actionKosongkan_(p); });
+  if (act === 'submit') return withLock_(function () { if (p.admin === true || (p.temuan || []).length || (p.hapus || []).length) tandaiH2_(); return actionSubmit_(p); });
+  if (act === 'baris') return withLock_(function () { tandaiH2_(); return actionBaris_(p); });
+  if (act === 'kunci') return withLock_(function () { tandaiH2_(); return actionKunci_(p); });
+  if (act === 'buka_kunci') return withLock_(function () { tandaiH2_(); return actionBukaKunci_(p); });
   if (act === 'pasangan') return withLock_(function () { return actionPasangan_(p); });
   if (act === 'hitung2') return actionHitung2_(p);
-  if (act === 'hitung2_status') return actionHitung2Status_();
+  if (act === 'hitung2_status') return actionHitung2Status_(p);
   if (act === 'hitung2_simpan') return withLock_(function () { return actionHitung2Simpan_(p); });
   if (act === 'hitung2_kunci') return withLock_(function () { return actionHitung2Kunci_(p); });
   if (act === 'hitung2_rinci') return actionHitung2Rinci_(p);
   if (act === 'riwayat_hapus') return actionRiwayatHapus_();
   if (act === 'riwayat_ubah') return actionRiwayatUbah_();
-  if (act === 'oper_bin') return withLock_(function () { return actionOperBin_(p); });
+  if (act === 'oper_bin') return withLock_(function () { tandaiH2_(); return actionOperBin_(p); });
   if (act === 'oper_riwayat') return actionOperRiwayat_();
   if (act === 'atur_item2') return withLock_(function () { return actionAturItem2_(p); });
   if (act === 'koreksi2') return withLock_(function () { return actionKoreksi2_(p); });
   if (act === 'master') return actionMaster_();
   if (act === 'master_simpan') return withLock_(function () { return actionMasterSimpan_(p); });
   if (act === 'stok') return actionStok_();
-  if (act === 'stok_simpan') return withLock_(function () { return actionStokSimpan_(p); });
+  if (act === 'stok_simpan') return withLock_(function () { tandaiH2_(); return actionStokSimpan_(p); });
   throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak, riwayat_hapus, riwayat_ubah, oper_bin, oper_riwayat, atur_item2.');
 }
 
@@ -576,7 +577,7 @@ function actionSubmit_(p) {
     else t.sheet.getRange(row, 1, 1, Math.max(t.sheet.getLastColumn(), 1)).clearContent();
   });
   res.deleted = delIdx.length;
-  if (catat.length) { catatKoreksi_(catat); if (koreksi) susunUlang_(tim); }   // daftar hitungan 2 ikut disesuaikan
+  if (catat.length) catatKoreksi_(catat);
 
   terhapus.forEach(function (teks) { logBaris_(tim, nama, now, teks); });
   catatUbah_(diubah);
@@ -600,7 +601,6 @@ function actionBaris_(p) {
   var sesudah = function (bin0, item0, lama, baru) {
     if (!koreksi && !kenaRak) return;
     catatKoreksi_([[now, 'TIM ' + tim, bin0, item0, '1 (' + op + ' baris)', lama, baru, nama]]);
-    if (koreksi) susunUlang_(tim);
   };
   var t = openTab_(tim, true), C = t.col, now = nowStr_();
   var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true), sta = readCol_(t, 'STATUS', true);
@@ -881,9 +881,13 @@ function actionKosongkan_(p) {
 
 /* ===================================================================
    AKSI: SUBMIT & KUNCI HITUNGAN 1, LALU HITUNGAN 2
-   Hitungan 1 tinggal di tab TIM dan tidak ditimpa. Baris yang QTY FISIK-nya
-   beda dengan QTY SISTEM di BIN itu (kosong = 0) disalin ke tab HITUNGAN 2
-   dan dihitung ulang tanpa melihat angka sistem maupun angka pertama.
+   Hitungan 1 tinggal di tab TIM dan tidak ditimpa. Hitungan 2 per ITEM: item yang
+   semua BIN-nya (di semua TIM) sudah dihitung dan raknya terkunci, jumlahnya beda
+   dengan QTY SISTEM item itu, DAN ada BIN yang selisih (QTY FISIK beda dengan QTY
+   SISTEM di tab TIM, yang negatif dianggap 0), otomatis masuk tab HITUNGAN 2. Yang
+   masuk hanya BIN yang selisih; BIN yang cocok tidak dihitung ulang. Barisnya belum
+   milik Tim mana pun sampai admin membagikannya (kolom DIHITUNG OLEH). Dihitung
+   tanpa melihat angka sistem maupun angka pertama.
    Isinya baru terlihat dan bisa diisi setelah admin buka kunci
    (tab BUKA HITUNGAN 2), dengan kunci per rak sendiri.
    Angka akhir = HITUNG 2 bila ada, selain itu QTY FISIK. Koreksi admin
@@ -891,12 +895,11 @@ function actionKosongkan_(p) {
    =================================================================== */
 var KUNCI_HEAD = ['TIM', 'HITUNG 2 OLEH', 'PIC HITUNG 1', 'WAKTU KUNCI 1', 'PIC HITUNG 2', 'SUBMIT 2 OLEH', 'WAKTU KUNCI 2'];
 var H2_HEAD = ['TIM', 'BIN', 'ITEM', 'CATEGORY', 'QTY SISTEM', 'HITUNG 1', 'HITUNG 2', 'SELISIH', 'STATUS', 'PIC HITUNG 1', 'PIC HITUNG 2', 'WAKTU HITUNG 2',
-               'PENGHITUNG KHUSUS', 'RAK 2 DIKUNCI OLEH', 'WAKTU KUNCI RAK 2', 'SUBMIT 2 BARIS OLEH', 'WAKTU SUBMIT 2 BARIS'];
+               'DIHITUNG OLEH', 'RAK 2 DIKUNCI OLEH', 'WAKTU KUNCI RAK 2', 'SUBMIT 2 BARIS OLEH', 'WAKTU SUBMIT 2 BARIS'];
 var H2_TEKS = [1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 var KOREKSI_HEAD = ['WAKTU', 'TIM', 'BIN', 'ITEM', 'HITUNGAN', 'ANGKA LAMA', 'ANGKA BARU', 'OLEH'];
 
-// bawaan: TIM 1 <-> 2, 3 <-> 4, dst. Bisa diubah admin.
-function pasanganAwal_(tim) { return tim; }   // bawaan: TIM menghitung ulang selisih miliknya sendiri
+function pasanganAwal_(tim) { return tim; }   // hanya untuk hasil dari versi lama; sekarang penghitung ditentukan per baris (kolom DIHITUNG OLEH)
 function namaPetugas_(v) { return clean_(v).replace(/^[=+\-@]+/, '').slice(0, 40); }
 
 function bacaKunci_() {
@@ -923,7 +926,7 @@ function tulisKunci_(info) {
 }
 function ringkasKunci_(k) {
   return { terkunci: !!k.waktu, oleh: k.oleh, waktu: k.waktu, oleh2: k.oleh2, pic2: k.pic2,
-           terkunci2: !!(k.waktu && k.waktu2), oleh3: k.oleh3, waktu2: k.waktu2 };
+           terkunci2: !!k.waktu2, oleh3: k.oleh3, waktu2: k.waktu2 };
 }
 // true = sudah dikunci dan yang mengubah admin (koreksi). Selain admin ditolak.
 function cekKunci_(tim, p) {
@@ -935,6 +938,8 @@ function cekKunci_(tim, p) {
 function hapusKunci_(tim) {
   var rak = bacaRak_(); if (rak[tim]) { delete rak[tim]; tulisRak_(rak); }
   var rak2 = bacaRak_(CFG.RAK2_SHEET); if (rak2[tim]) { delete rak2[tim]; tulisRak_(rak2, CFG.RAK2_SHEET); }
+  var ingat = bacaBagi_(), basi = Object.keys(ingat).filter(function (x) { return ingat[x].tim === tim; });
+  if (basi.length) { basi.forEach(function (x) { delete ingat[x]; }); tulisBagi_(ingat); }
   var info = bacaKunci_(), k = info[tim];
   if (k.waktu || k.waktu2) { k.oleh = ''; k.waktu = ''; k.oleh3 = ''; k.waktu2 = ''; tulisKunci_(info); }
   var semua = bacaH2_(), milik = semua.filter(function (x) { return x.tim === tim; });
@@ -946,17 +951,37 @@ function hapusKunci_(tim) {
   tulisH2_(sisa); tulisRak2_(sisa);
 }
 
+var BAGI2_HEAD = ['TIM', 'BIN', 'ITEM', 'TEMUAN', 'DIHITUNG OLEH'];
+function kunciBagi_(x) { return x.tim + '|' + kunciH2_(x.bin, x.item, x.temuan); }
+function bacaBagi_() {
+  var out = {}, angka = function (v) { return parseInt(clean_(v).replace(/\D/g, ''), 10) || 0; };
+  bacaTabel_(CFG.BAGI2_SHEET, BAGI2_HEAD.length).forEach(function (b) {
+    var x = { tim: angka(b[0]), bin: clean_(b[1]), item: clean_(b[2]), temuan: !!clean_(b[3]), oleh: angka(b[4]) };
+    if (x.tim && x.oleh) out[kunciBagi_(x)] = x;
+  });
+  return out;
+}
+function tulisBagi_(ingat) {
+  tulisTabel_(CFG.BAGI2_SHEET, BAGI2_HEAD, Object.keys(ingat).map(function (k) { var x = ingat[k]; return ['TIM ' + x.tim, x.bin, x.item, x.temuan ? 'TEMUAN' : '', 'TIM ' + x.oleh]; }), BAGI2_HEAD.length);
+}
 function kunciH2_(bin, item, temuan) { return norm_(bin) + '|' + norm_(item) + '|' + (temuan ? 'T' : ''); }
 
 function bacaH2_() {
   var sh = ss_().getSheetByName(CFG.H2_SHEET);
   if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, H2_HEAD.length).getValues().map(function (v) {
-    return { tim: parseInt(clean_(v[0]).replace(/\D/g, ''), 10), bin: clean_(v[1]), item: clean_(v[2]), cat: clean_(v[3]),
+  var isi = sh.getRange(1, 1, sh.getLastRow(), H2_HEAD.length).getValues();
+  // tab dari versi lama: baris yang sudah ada hasilnya tetap milik Tim yang menghitungnya, sisanya belum dibagikan
+  var info = clean_(isi.shift()[12]) === H2_HEAD[12] ? null : bacaKunci_();
+  return isi.map(function (v, i) {
+    return { baris: i + 2, tim: parseInt(clean_(v[0]).replace(/\D/g, ''), 10), bin: clean_(v[1]), item: clean_(v[2]), cat: clean_(v[3]),
              sis: toInt_(v[4]) || 0, h1: toInt_(v[5]), h2: toInt_(v[6]), temuan: /TEMUAN/i.test(String(v[8])),
-             pic1: clean_(v[9]), pic2: clean_(v[10]), waktu: clean_(v[11]), khusus: parseInt(clean_(v[12]).replace(/\D/g, ''), 10) || 0,
+             pic1: clean_(v[9]), pic2: clean_(v[10]), waktu: clean_(v[11]), oleh: parseInt(clean_(v[12]).replace(/\D/g, ''), 10) || 0,      // Tim penghitung ulang, 0 = belum dibagikan
              rakOleh: clean_(v[13]), rakWaktu: clean_(v[14]), subOleh: clean_(v[15]), subWaktu: clean_(v[16]) };
-  }).filter(function (x) { return x.tim >= 1 && x.tim <= CFG.TIM_MAX && (x.bin || x.item); });
+  }).filter(function (x) {
+    if (!(x.tim >= 1 && x.tim <= CFG.TIM_MAX && (x.bin || x.item))) return false;
+    if (info && !x.oleh && x.h2 !== null) x.oleh = info[x.tim].oleh2;
+    return true;
+  });
 }
 // ditimpa di tempat, sisa baris lama baru dibersihkan sesudahnya
 function tulisH2_(daftar) {
@@ -971,7 +996,7 @@ function tulisH2_(daftar) {
     sh.getRange(2, 1, daftar.length, lebar).setValues(daftar.map(function (x) {
       return ['TIM ' + x.tim, x.bin, x.item, x.cat, x.sis, x.h1 === null ? '' : x.h1, x.h2 === null ? '' : x.h2, x.h2 === null ? '' : x.h2 - x.sis,
               x.temuan ? CFG.STATUS_TEMUAN : statusItem_(moka, x.item), x.pic1, x.pic2, x.waktu,
-              x.khusus ? 'TIM ' + x.khusus : '', x.rakOleh || '', x.rakWaktu || '', x.subOleh || '', x.subWaktu || ''];
+              x.oleh ? 'TIM ' + x.oleh : '', x.rakOleh || '', x.rakWaktu || '', x.subOleh || '', x.subWaktu || ''];
     }));
   }
   if (lama > tinggi) sh.getRange(tinggi + 1, 1, lama - tinggi, lebar).clearContent();
@@ -987,63 +1012,115 @@ function catatKoreksi_(baris) {
   sh.getRange(mulai, 1, baris.length, lebar).setValues(baris);
 }
 
-// Susun ulang daftar hitungan 2 satu Tim. Hasil hitungan 2 bertahan selama hitungan 1 barisnya tidak berubah.
-function susunHitung2_(tim, info) {
-  var t = openTab_(tim, false), now = nowStr_();
-  var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true), sta = readCol_(t, 'STATUS', true);
-  var sis = readCol_(t, 'SIS', false), fis = readCol_(t, 'FISIK', false);
-  var lain = [], lama = {}, baru = [], batal = [];
-  bacaH2_().forEach(function (x) {
-    if (x.tim !== tim) { lain.push(x); return; }
-    var k = kunciH2_(x.bin, x.item, x.temuan); (lama[k] = lama[k] || []).push(x);
-  });
-  var isiTab = [];
-  for (var i = 0; i < t.n; i++) {
-    var b = clean_(bin[i]), it = clean_(item[i]);
-    if (!b && !it) continue;
-    var temuan = /TEMUAN/i.test(String(sta[i]));
-    isiTab.push({ bin: b, item: it, cat: clean_(cat[i]), temuan: temuan, kunci: kunciH2_(b, it, temuan), sis: toInt_(sis[i]) || 0, f: toInt_(fis[i]), a: null });
-  }
-  // hasil lama milik baris yang angka hitungan 1-nya sama; baris kembar dibedakan juga lewat QTY SISTEM
-  [true, false].forEach(function (pakaiSis) {
-    isiTab.forEach(function (x) {
-      var q = lama[x.kunci];
-      if (x.a || !q) return;
-      for (var m = 0; m < q.length; m++) if (q[m].h1 === x.f && (!pakaiSis || q[m].sis === x.sis)) { x.a = q.splice(m, 1)[0]; return; }
+/* ---------- Hitungan 2 per item ----------
+   Daftarnya disusun ulang hanya bila ada yang berubah (rak dikunci/dibuka, koreksi, temuan, QTY SISTEM, dataset),
+   dan baru dikerjakan saat daftarnya dibaca, supaya mengunci rak tetap cepat. */
+var ATURAN_H2 = 'aturan 4';      // ganti bila syarat di susunItem2_ berubah, supaya daftar yang sudah ada disusun ulang
+function tandaiH2_() { PropertiesService.getScriptProperties().setProperty('H2_SEGAR', ''); }
+function segarkanH2_(paksa) {
+  var props = PropertiesService.getScriptProperties();
+  if (!paksa && props.getProperty('H2_SEGAR') === ATURAN_H2) return;
+  try {
+    withLock_(function () {
+      if (!paksa && props.getProperty('H2_SEGAR') === ATURAN_H2) return;
+      susunItem2_();
+      props.setProperty('H2_SEGAR', ATURAN_H2);
     });
-  });
-  isiTab.forEach(function (x) {
-    var a = x.a, ulang = !!a && a.h2 !== null;
-    if ((x.f || 0) === x.sis && !ulang) return;
-    var dulu = a || (lama[x.kunci] || [])[0];               // penunjukan per item tetap, walau hitungan 1 berubah
-    baru.push({ tim: tim, bin: x.bin, item: x.item, cat: x.cat, temuan: x.temuan, sis: x.sis, h1: x.f, h2: ulang ? a.h2 : null,
-                pic1: info[tim].oleh, pic2: ulang ? a.pic2 : '', waktu: ulang ? a.waktu : '', khusus: dulu ? dulu.khusus : 0,
-                rakOleh: a ? a.rakOleh : '', rakWaktu: a ? a.rakWaktu : '', subOleh: a ? a.subOleh : '', subWaktu: a ? a.subWaktu : '' });
-  });
-  Object.keys(lama).forEach(function (k) {       // hitungan 1-nya berubah atau barisnya hilang: hasil ulang tidak berlaku, angkanya dicatat
-    lama[k].forEach(function (a) { if (a.h2 !== null) batal.push([now, 'TIM ' + tim, a.bin, a.item, '2 (batal: hitungan 1 berubah)', a.h2, '', a.pic2]); });
-  });
-  baru.forEach(function (x) {     // baris yang belum dihitung di rak hitungan 2 yang terkunci: kuncinya dilepas agar bisa diisi
-    if (x.h2 !== null) return;
-    baru.forEach(function (y) { if (rak_(y.bin) === rak_(x.bin) && penghitung_(info, y) === penghitung_(info, x)) { y.rakOleh = ''; y.rakWaktu = ''; } });
-  });
-  var semua = lain.concat(baru).sort(function (x, y) { return x.tim - y.tim; });
-  tulisH2_(semua);
-  tulisRak2_(semua);
-  rekapKunci2_(info, tim, semua);
-  catatKoreksi_(batal);
-  return baru;
+  } catch (e) { if (!/sibuk/.test(String(e && e.message))) throw e; }        // sedang dipakai: daftar terakhir dulu, disusun pada pembacaan berikutnya
 }
-function susunUlang_(tim) { var info = bacaKunci_(); susunHitung2_(tim, info); tulisKunci_(info); }
+
+function barisTim_(tim) {
+  var t = openTab_(tim, false), C = t.col, out = [];
+  if (t.n < 1) return out;
+  var lebar = Math.max(C.BIN, C.ITEM, C.CAT || 0, C.SIS || 0, C.FISIK || 0, C.STATUS || 0), rg = t.sheet.getRange(t.first, 1, t.n, lebar);
+  var v = rg.getValues(), d = rg.getDisplayValues(), sel = function (m, i, k) { return C[k] ? m[i][C[k] - 1] : ''; };
+  for (var i = 0; i < t.n; i++) {
+    var b = clean_(sel(d, i, 'BIN')), it = clean_(sel(d, i, 'ITEM'));
+    if (!b && !it) continue;
+    var temuan = /TEMUAN/i.test(String(sel(d, i, 'STATUS')));
+    out.push({ tim: tim, bin: b, item: it, cat: clean_(sel(d, i, 'CAT')), temuan: temuan, kunci: kunciH2_(b, it, temuan), sis: toInt_(sel(v, i, 'SIS')) || 0, f: toInt_(sel(v, i, 'FISIK')), a: null });
+  }
+  return out;
+}
+
+// Item masuk bila semua lokasinya terisi dan terkunci, jumlahnya beda dengan QTY SISTEM item, dan ada BIN yang selisih. Yang masuk hanya BIN yang selisih.
+// Item yang selisih tetapi semua BIN-nya cocok tidak masuk: menghitung ulang tidak akan mengubahnya.
+// Item yang sudah punya hasil hitungan 2 tetap di daftar. Hasil bertahan selama hitungan 1 barisnya tidak berubah.
+function susunItem2_() {
+  var stok = {}, adaStok = false;
+  actionStok_().rows.forEach(function (r) { stok['~' + r[0]] = r[2]; adaStok = true; });
+  if (!adaStok) return;                                          // tanpa QTY SISTEM per item, selisih belum bisa ditentukan
+  var info = bacaKunci_(), rak = bacaRak_(), now = nowStr_(), lamaSemua = bacaH2_(), semua = [], batal = [], item = {}, ingat = bacaBagi_(), ingatTadi = Object.keys(ingat).join();
+  for (var tim = 1; tim <= CFG.TIM_MAX; tim++) {
+    var milik = [], lama = {}, kunci = rak[tim] || {};
+    try { milik = barisTim_(tim); } catch (e) { continue; }       // tab TIM belum ada
+    lamaSemua.forEach(function (x) { if (x.tim === tim) { var k = kunciH2_(x.bin, x.item, x.temuan); (lama[k] = lama[k] || []).push(x); } });
+    // baris kembar dibedakan lewat hitungan 1, lalu QTY SISTEM
+    [true, false].forEach(function (pakaiSis) {
+      milik.forEach(function (x) {
+        var q = lama[x.kunci];
+        if (x.a || !q) return;
+        for (var m = 0; m < q.length; m++) if (q[m].h1 === x.f && (!pakaiSis || q[m].sis === x.sis)) { x.a = q.splice(m, 1)[0]; return; }
+      });
+    });
+    milik.forEach(function (x) {
+      var k = '~' + norm_(x.item), o = item[k] = item[k] || { h1: 0, siap: true, ada: false, beda: false }, r = kunciRakBin_(kunci, x.bin);
+      x.k = k; x.pic1 = info[tim].oleh || (r ? r.oleh : ''); x.dulu = x.a || (lama[x.kunci] || [])[0];
+      if (!info[tim].waktu && (!r || x.f === null)) o.siap = false;
+      o.h1 += x.f || 0;
+      x.beda = (x.f || 0) !== Math.max(x.sis, 0); if (x.beda) o.beda = true;      // sistem BIN yang negatif dianggap 0
+      if (x.a && x.a.h2 !== null) o.ada = true;
+    });
+    Object.keys(lama).forEach(function (k) {                      // hitungan 1-nya berubah atau barisnya hilang: hasil ulang tidak berlaku, angkanya dicatat
+      lama[k].forEach(function (a) { if (a.h2 !== null) batal.push([now, 'TIM ' + tim, a.bin, a.item, '2 (batal: hitungan 1 berubah)', a.h2, '', a.pic2]); });
+    });
+    semua = semua.concat(milik);
+  }
+  var baru = semua.filter(function (x) {
+    var o = item[x.k]; if (x.a && x.a.h2 !== null) return true;                        // sudah ada hasilnya: tidak dibuang
+    return x.beda && (o.ada || (o.siap && o.h1 !== (stok[x.k] || 0)));
+  }).map(function (x) {
+    var a = x.a || {}, ulang = !!x.a && x.a.h2 !== null;
+    return { tim: x.tim, bin: x.bin, item: x.item, cat: x.cat, temuan: x.temuan, sis: x.sis, h1: x.f, h2: ulang ? a.h2 : null,
+             pic1: x.pic1, pic2: ulang ? a.pic2 : '', waktu: ulang ? a.waktu : '', oleh: x.dulu ? x.dulu.oleh : (ingat[kunciBagi_(x)] || {}).oleh || 0,
+             rakOleh: a.rakOleh || '', rakWaktu: a.rakWaktu || '', subOleh: a.subOleh || '', subWaktu: a.subWaktu || '' };
+  });
+  var masih = {};
+  baru.forEach(function (x) { var k = kunciBagi_(x); masih[k] = true; delete ingat[k]; });
+  lamaSemua.forEach(function (x) { var k = kunciBagi_(x); if (x.oleh && !masih[k]) ingat[k] = x; });
+  if (Object.keys(ingat).join() !== ingatTadi) tulisBagi_(ingat);
+  var cap = function (d) { return JSON.stringify(d.map(function (x) { return [x.tim, x.bin, x.item, x.cat, x.temuan, x.sis, x.h1, x.h2, x.pic1, x.oleh, x.rakWaktu, x.subWaktu]; })); };
+  if (cap(lamaSemua) !== cap(baru)) { tulisH2_(baru); tulisRak2_(baru); }
+  var tadi = JSON.stringify(info);
+  for (var n = 1; n <= CFG.TIM_MAX; n++) rekapKunci2_(info, n, baru);
+  if (JSON.stringify(info) !== tadi) tulisKunci_(info);
+  catatKoreksi_(batal);
+}
+// berapa item di Hitungan 2, dan berapa yang semua BIN selisihnya sudah dihitung ulang
+function ringkasItem2_(semua) {
+  var peta = {}, out = { masuk: 0, selesai: 0 };
+  semua.forEach(function (x) { var k = '~' + norm_(x.item); peta[k] = (peta[k] === undefined || peta[k]) && x.h2 !== null; });
+  Object.keys(peta).forEach(function (k) { out.masuk++; if (peta[k]) out.selesai++; });
+  return out;
+}
+// simpan angka hitungan 2: hanya sel baris yang berubah
+function tulisIsiH2_(semua, kena) {
+  if (kena.length > 60) return tulisH2_(semua);
+  var sh = ss_().getSheetByName(CFG.H2_SHEET);
+  kena.forEach(function (x) {
+    sh.getRange(x.baris, 7, 1, 2).setValues([[x.h2 === null ? '' : x.h2, x.h2 === null ? '' : x.h2 - x.sis]]);
+    sh.getRange(x.baris, 11, 1, 2).setValues([[x.pic2, x.waktu]]);
+  });
+}
 
 /* ---------- penghitung ulang per baris dan kunci hitungan 2 ---------- */
-function penghitung_(info, x) { return x.khusus || info[x.tim].oleh2; }
-function bagian2_(info, semua, tim, target) { return semua.filter(function (x) { return x.tim === target && penghitung_(info, x) === tim; }); }
+// baris milik TIM target yang dibagikan admin ke TIM tim
+function bagian2_(semua, tim, target) { return semua.filter(function (x) { return x.tim === target && x.oleh === tim; }); }
 function disubmit2_(baris) { return baris.length > 0 && baris.every(function (x) { return !!x.subWaktu; }); }
 function unik_(a) { return a.filter(function (v, i) { return v && a.indexOf(v) === i; }); }
 // status submit hitungan 2 satu Tim (pemilik data) diturunkan dari barisnya
 function rekapKunci2_(info, tim, semua) {
-  var k = info[tim], milik = semua.filter(function (x) { return x.tim === tim; }), penuh = !!k.waktu && disubmit2_(milik);
+  var k = info[tim], milik = semua.filter(function (x) { return x.tim === tim; }), penuh = disubmit2_(milik);
   k.waktu2 = penuh ? milik.map(function (x) { return x.subWaktu; }).sort().pop() : '';
   k.oleh3 = penuh ? unik_(milik.map(function (x) { return x.subOleh; })).join(', ') : '';
 }
@@ -1076,7 +1153,6 @@ function actionKunci_(p) {
   var info = bacaKunci_();
   if (!info[tim].waktu) {
     info[tim].oleh = nama; info[tim].waktu = nowStr_(); info[tim].oleh3 = ''; info[tim].waktu2 = '';
-    susunHitung2_(tim, info);
     tulisKunci_(info);
     logBaris_(tim, nama, info[tim].waktu, 'SUBMIT & KUNCI hitungan 1');
   }
@@ -1111,56 +1187,62 @@ function actionPasangan_(p) {
 }
 
 // ringkasan untuk admin
-function actionHitung2Status_() {
-  var info = bacaKunci_(), semua = bacaH2_(), tims = [];
+function actionHitung2Status_(p) {
+  segarkanH2_(p && p.paksa === true);
+  var r = ringkasTim2_(bacaKunci_(), bacaH2_());
+  return { ok: true, tims: r.tims, part2: r.part2, item: r.item };
+}
+function ringkasTim2_(info, semua) {
+  var rak1 = bacaRak_(), tims = [];
   for (var tim = 1; tim <= CFG.TIM_MAX; tim++) {
     var o = ringkasKunci_(info[tim]), milik = semua.filter(function (x) { return x.tim === tim; });
-    o.tim = tim; o.rak2 = rakAda_(milik); o.khusus = {};
+    o.tim = tim; o.rak2 = rakAda_(milik); o.bebas = milik.filter(function (x) { return !x.oleh; }).length;
     o.disubmit = milik.filter(function (x) { return x.subWaktu; }).length;
-    milik.forEach(function (x) { if (x.khusus && x.khusus !== o.oleh2) o.khusus[x.khusus] = (o.khusus[x.khusus] || 0) + 1; });
-    o.selisih = o.terkunci ? milik.length : 0;
-    o.selesai = o.terkunci ? milik.filter(function (x) { return x.h2 !== null; }).length : 0;
+    o.rak1 = Object.keys(rak1[tim] || {}).length;
+    o.selisih = milik.length;
+    o.selesai = milik.filter(function (x) { return x.h2 !== null; }).length;
     tims.push(o);
   }
-  return { ok: true, tims: tims, part2: bacaPart2_() };
+  return { tims: tims, part2: bacaPart2_(), item: ringkasItem2_(semua) };
 }
 
-// daftar hitung ulang untuk Tim penghitung: TANPA QTY SISTEM dan tanpa hitungan 1
+// daftar hitung ulang untuk Tim penghitung, hanya yang sudah dibagikan admin ke Tim itu: TANPA QTY SISTEM dan tanpa hitungan 1
 function actionHitung2_(p) {
-  var tim = parseTim_(p.tim), info = bacaKunci_(), semua = bacaH2_(), sasaran = [];
+  var tim = parseTim_(p.tim);
   if (!bacaPart2_().buka && p.admin !== true) return { ok: true, tim: tim, buka: false, sasaran: [] };
+  segarkanH2_();
+  var info = bacaKunci_(), semua = bacaH2_(), sasaran = [], lokasi = {};
   for (var s = 1; s <= CFG.TIM_MAX; s++) {
-    var urut = {}, milik = 0, bagian = [];
+    var urut = {}, bagian = [];
     semua.forEach(function (x) {
       if (x.tim !== s) return;
-      var k = kunciH2_(x.bin, x.item, x.temuan), n = urut[k] || 0; urut[k] = n + 1; milik++;   // urutan dihitung dari semua baris
-      if (penghitung_(info, x) === tim) bagian.push({ x: x, n: n });
+      var k = kunciH2_(x.bin, x.item, x.temuan), n = urut[k] || 0; urut[k] = n + 1;   // urutan dihitung dari semua baris
+      if (x.oleh === tim) bagian.push({ x: x, n: n });
     });
-    var bawaan = info[s].oleh2 === tim;
-    if (!bagian.length && !(bawaan && !milik)) continue;
+    if (!bagian.length) continue;
     var o = ringkasKunci_(info[s]), baris = bagian.map(function (b) { return b.x; });
     delete o.oleh;
-    o.tim = s; o.ver = datasetVer_(s); o.rows = []; o.rak = petaRak_(baris); o.oleh2 = tim;
-    if (!bawaan) o.pic2 = '';
+    o.terkunci = true;                                           // tidak menunggu Tim: item masuk satu per satu
+    o.tim = s; o.ver = datasetVer_(s); o.rows = []; o.rak = petaRak_(baris); o.oleh2 = tim; o.pic2 = '';
     if (disubmit2_(baris)) {
-      o.terkunci2 = o.terkunci; o.oleh3 = unik_(baris.map(function (x) { return x.subOleh; })).join(', ');
+      o.terkunci2 = true; o.oleh3 = unik_(baris.map(function (x) { return x.subOleh; })).join(', ');
       o.waktu2 = baris.map(function (x) { return x.subWaktu; }).sort().pop();
     }
-    if (o.terkunci) bagian.forEach(function (b) {
+    bagian.forEach(function (b) {
       var r = { bin: b.x.bin, item: b.x.item, cat: b.x.cat, temuan: b.x.temuan, n: b.n, fisik: b.x.h2 };
       if (b.x.rakWaktu || b.x.subWaktu) r.kunci = true;
-      o.rows.push(r);
+      o.rows.push(r); lokasi[norm_(b.x.item)] = [];
     });
     sasaran.push(o);
   }
-  return { ok: true, tim: tim, buka: true, sasaran: sasaran };
+  // semua lokasi item yang ada di tugas Tim ini, termasuk yang di Tim lain atau belum dibagikan (0): BIN, Tim, sudah dihitung ulang (tanpa angka)
+  semua.forEach(function (x) { var q = lokasi[norm_(x.item)]; if (q) q.push([x.bin, x.oleh, x.h2 !== null ? 1 : 0]); });
+  return { ok: true, tim: tim, buka: true, sasaran: sasaran, lokasi: lokasi };
 }
 
 function cekPenghitung2_(info, semua, tim, target) {
-  var k = info[target];
-  if (!k.waktu) throw new Error('BELUM_DIKUNCI: hitungan 1 TIM ' + target + ' belum disubmit.');
-  if (k.oleh2 !== tim && !bagian2_(info, semua, tim, target).length) throw new Error('BUKAN_PASANGAN: TIM ' + target + ' dihitung ulang oleh TIM ' + k.oleh2 + ', bukan TIM ' + tim + '.');
-  return k;
+  if (!bagian2_(semua, tim, target).length) throw new Error('BUKAN_PASANGAN: TIM ' + tim + ' tidak punya tugas hitungan 2 dari data TIM ' + target + '. Tugasnya belum dibagikan, atau sudah ditarik admin.');
+  return info[target];
 }
 // baris HITUNGAN 2 yang dimaksud kiriman (BIN + ITEM + temuan, urutan ke-n bila kembar)
 function cariH2_(semua, target) {
@@ -1174,12 +1256,12 @@ function actionHitung2Simpan_(p) {
   if (!nama) throw new Error('Nama petugas wajib diisi.');
   var info = bacaKunci_(), semua = bacaH2_(), k = cekPenghitung2_(info, semua, tim, target);
   cekPart2_(p);
-  if (k.waktu2 || disubmit2_(bagian2_(info, semua, tim, target))) throw new Error('TERKUNCI2: hitungan 2 TIM ' + target + ' sudah disubmit dan dikunci. Hanya admin yang bisa mengubah.');
+  if (k.waktu2 || disubmit2_(bagian2_(semua, tim, target))) throw new Error('TERKUNCI2: hitungan 2 TIM ' + target + ' sudah disubmit dan dikunci. Hanya admin yang bisa mengubah.');
   cekVer_(target, p);
   var rows = Array.isArray(p.rows) ? p.rows : [];
   if (rows.length > CFG.MAX_ROWS_PER_REQUEST) throw new Error('Terlalu banyak baris dalam satu kiriman (maks ' + CFG.MAX_ROWS_PER_REQUEST + ').');
 
-  var cari = cariH2_(semua, target), now = nowStr_(), diubah = [];
+  var cari = cariH2_(semua, target), now = nowStr_(), diubah = [], kena = [];
   var res = { ok: true, tim: tim, target: target, updated: 0, missing: [], invalid: [], rak: [], bukan: [] };
   rows.forEach(function (m) {
     m = m || {};
@@ -1188,17 +1270,16 @@ function actionHitung2Simpan_(p) {
     var kosong = m.fisik === null || m.fisik === undefined || m.fisik === '';
     var v = kosong ? null : toIntStrict_(m.fisik);
     if (!kosong && v === null) { res.invalid.push({ bin: x.bin, item: x.item, why: 'QTY harus bilangan bulat >= 0' }); return; }
-    if (p.admin !== true && penghitung_(info, x) !== tim) { res.bukan.push({ bin: x.bin, item: x.item, oleh: penghitung_(info, x) }); return; }
+    if (p.admin !== true && x.oleh !== tim) { res.bukan.push({ bin: x.bin, item: x.item, oleh: x.oleh }); return; }
     if (p.admin !== true && (x.rakWaktu || x.subWaktu)) {     // angka yang sama dibiarkan, perubahan ditolak
       if (x.h2 !== v) res.rak.push({ bin: x.bin, item: x.item, rak: rak_(x.bin) });
       return;
     }
-    var pic = x.khusus ? nama : k.pic2 || nama;
     ubahAngka_(diubah, now, target, '2', x.bin, x.item, x.h2, kosong ? '' : v, nama, x.pic2);
-    x.h2 = v; x.pic2 = kosong ? '' : pic; x.waktu = kosong ? '' : now;
-    res.updated++;
+    x.h2 = v; x.pic2 = kosong ? '' : nama; x.waktu = kosong ? '' : now;
+    res.updated++; if (kena.indexOf(x) < 0) kena.push(x);
   });
-  if (res.updated) { tulisH2_(semua); catatUbah_(diubah); logBaris_(target, nama, now, 'HITUNG 2 oleh TIM ' + tim + ': ' + res.updated + ' baris'); }
+  if (res.updated) { tulisIsiH2_(semua, kena); catatUbah_(diubah); logBaris_(target, nama, now, 'HITUNG 2 oleh TIM ' + tim + ': ' + res.updated + ' baris'); }
   return res;
 }
 
@@ -1208,7 +1289,7 @@ function actionHitung2Kunci_(p) {
   var info = bacaKunci_(), semua = bacaH2_(), k = cekPenghitung2_(info, semua, tim, target);
   cekPart2_(p);
   cekVer_(target, p);
-  var bagian = bagian2_(info, semua, tim, target), oleh = k.oleh3, waktu = k.waktu2;
+  var bagian = bagian2_(semua, tim, target), oleh = k.oleh3, waktu = k.waktu2;
   if (!k.waktu2) {
     if (!bagian.length) throw new Error('Tidak ada baris hitungan 2 untuk TIM ' + target + '.');
     var belum = bagian.filter(function (x) { return !x.subWaktu; });
@@ -1216,7 +1297,7 @@ function actionHitung2Kunci_(p) {
     if (kosong) throw new Error('BELUM_LENGKAP: ' + kosong + ' baris belum diisi. Isi 0 bila barangnya tidak ada.');
     if (belum.length) {
       var now = nowStr_();
-      belum.forEach(function (x) { x.subOleh = x.khusus ? nama : k.pic2 || nama; x.subWaktu = now; });
+      belum.forEach(function (x) { x.subOleh = nama; x.subWaktu = now; });
       tulisH2_(semua);
       rekapKunci2_(info, target, semua);
       tulisKunci_(info);
@@ -1230,42 +1311,49 @@ function actionHitung2Kunci_(p) {
   return { ok: true, tim: tim, target: target, kunci: ringkas };
 }
 
-// admin: lihat dan koreksi hitungan 2 satu Tim
+// admin: isi hitungan 2 satu Tim, atau semua Tim sekaligus beserta statusnya
 function actionHitung2Rinci_(p) {
-  var tim = parseTim_(p.tim), urut = {}, rows = [], bawaan = bacaKunci_()[tim].oleh2;
-  bacaH2_().forEach(function (x) {
+  segarkanH2_(p.paksa === true);
+  var semua = bacaH2_();
+  if (p.semua === true) {
+    var tims = [];
+    for (var t = 1; t <= CFG.TIM_MAX; t++) tims.push(rinciH2_(t, semua));
+    var r = ringkasTim2_(bacaKunci_(), semua);
+    return { ok: true, tims: tims, status: r.tims, part2: r.part2, item: r.item };
+  }
+  return Object.assign({ ok: true }, rinciH2_(parseTim_(p.tim), semua));
+}
+function rinciH2_(tim, semua) {
+  var urut = {}, rows = [];
+  semua.forEach(function (x) {
     if (x.tim !== tim) return;
     var k = kunciH2_(x.bin, x.item, x.temuan), n = urut[k] || 0; urut[k] = n + 1;
-    rows.push({ bin: x.bin, item: x.item, temuan: x.temuan, n: n, sis: x.sis, h1: x.h1, h2: x.h2, pic2: x.pic2, waktu: x.waktu,
-                khusus: x.khusus === bawaan ? 0 : x.khusus, kunci: !!(x.rakWaktu || x.subWaktu) });
+    rows.push({ bin: x.bin, item: x.item, cat: x.cat, temuan: x.temuan, n: n, sis: x.sis, h1: x.h1, h2: x.h2, pic2: x.pic2, waktu: x.waktu,
+                oleh: x.oleh, kunci: !!(x.rakWaktu || x.subWaktu), rk: x.rakWaktu ? 1 : 0, sb: x.subWaktu ? 1 : 0 });
   });
-  return { ok: true, tim: tim, rows: rows, bawaan: bawaan };
+  return { tim: tim, rows: rows };
 }
 
-// admin: baris-baris tertentu dihitung ulang oleh Tim lain (oleh = 0: kembali ikut Tim bawaan)
+// admin: bagikan baris-baris tertentu ke satu Tim (oleh = 0: ditarik, kembali belum dibagikan). Tiap baris menyebut Tim pemilik datanya.
+// Angka yang sudah diisi tetap. Baris yang sudah dikunci atau disubmit tidak dipindah, buka dulu kuncinya.
 function actionAturItem2_(p) {
-  var tim = parseTim_(p.tim), nama = namaPetugas_(p.nama) || 'ADMIN';
-  var oleh = Number(p.oleh) === 0 ? 0 : parseTim_(p.oleh);
-  var info = bacaKunci_(), k = info[tim];
-  if (!k.waktu) throw new Error('BELUM_DIKUNCI: hitungan 1 TIM ' + tim + ' belum disubmit.');
-  var semua = bacaH2_(), cari = cariH2_(semua, tim), res = { ok: true, tim: tim, oleh: oleh, diubah: 0, missing: [] };
-  var sasaran = (Array.isArray(p.rows) ? p.rows : []).map(function (m) {
-    var x = cari(m || {});
-    if (!x) res.missing.push({ bin: clean_(m && m.bin), item: clean_(m && m.item) });
-    return x;
-  });
-  sasaran.forEach(function (x) {
-    if (!x) return;
-    var sebelum = penghitung_(info, x);
-    x.khusus = oleh === k.oleh2 ? 0 : oleh;
-    if (penghitung_(info, x) === sebelum) return;
-    x.rakOleh = ''; x.rakWaktu = ''; x.subOleh = ''; x.subWaktu = '';   // penghitung baru harus bisa mengisi
-    res.diubah++;
+  var nama = namaPetugas_(p.nama) || 'ADMIN', oleh = Number(p.oleh) === 0 ? 0 : parseTim_(p.oleh);
+  var semua = bacaH2_(), cari = {}, per = {}, res = { ok: true, oleh: oleh, diubah: 0, terkunci: 0, missing: [] };
+  (Array.isArray(p.rows) ? p.rows : []).forEach(function (m) {
+    m = m || {};
+    var tim = parseTim_(m.tim || p.tim);
+    if (!cari[tim]) cari[tim] = cariH2_(semua, tim);
+    var x = cari[tim](m);
+    if (!x) { res.missing.push({ bin: clean_(m.bin), item: clean_(m.item) }); return; }
+    if (x.oleh === oleh) return;
+    if (x.rakWaktu || x.subWaktu) { res.terkunci++; return; }
+    x.oleh = oleh;
+    res.diubah++; per[tim] = (per[tim] || 0) + 1;
   });
   if (res.diubah) {
-    rekapKunci2_(info, tim, semua);
-    tulisH2_(semua); tulisRak2_(semua); tulisKunci_(info);
-    logBaris_(tim, nama, nowStr_(), 'HITUNG 2 PER ITEM: ' + res.diubah + ' baris dihitung ulang oleh ' + (oleh ? 'TIM ' + oleh : 'Tim bawaan'));
+    tulisH2_(semua);
+    var now = nowStr_();
+    Object.keys(per).forEach(function (t) { logBaris_(Number(t), nama, now, (oleh ? 'BAGI' : 'TARIK') + ' TUGAS HITUNG 2: ' + per[t] + ' lokasi ' + (oleh ? 'dihitung ulang oleh TIM ' + oleh : 'kembali belum dibagikan')); });
   }
   return res;
 }
@@ -1372,7 +1460,7 @@ function actionKunciRak2_(p) {
   if (!nama) throw new Error('Nama petugas wajib diisi.');
   var info = bacaKunci_(), semua = bacaH2_(), k = cekPenghitung2_(info, semua, tim, target);
   cekPart2_(p);
-  var bagian = bagian2_(info, semua, tim, target);
+  var bagian = bagian2_(semua, tim, target);
   if (k.waktu2 || disubmit2_(bagian)) throw new Error('TERKUNCI2: hitungan 2 TIM ' + target + ' sudah disubmit dan dikunci.');
   cekVer_(target, p);
   var diRak = bagian.filter(function (x) { return rak_(x.bin) === rak; });

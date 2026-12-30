@@ -58,30 +58,29 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
 - **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, bisa diunduh sebagai Excel.
 
-## Hitungan 2 (versi 1.9)
+## Hitungan 2 per item (versi 1.9.8)
 
-Hitungan 2 ada di dalam Stock Opname: Tim, anggota, PIC, dan password sama. Datanya hanya baris yang selisih.
+Hitungan 2 ada di dalam Stock Opname: Tim, anggota, PIC, dan password sama. Daftarnya disusun sendiri oleh script di tab `HITUNGAN 2`; tidak ada tombol untuk memasukkannya.
 
-1. Penginput menekan **Submit & kunci hitungan 1**. Angka Tim itu tidak bisa diubah lagi oleh tim.
-2. Baris yang QTY FISIK-nya beda dengan QTY SISTEM di BIN itu (kosong dianggap 0), termasuk item temuan, disalin ke tab `HITUNGAN 2`. Baris yang QTY SISTEM-nya minus selalu dianggap selisih.
-3. Admin membuka menu **Hitungan 2** → **Buka kunci Hitungan 2** (bawaannya terkunci; disimpan di tab `BUKA HITUNGAN 2`). Selama terkunci, tim tidak bisa melihat isinya dan script menolak isiannya.
-4. Tim membuka menu **Hitungan 2** di Stock Opname. Yang muncul hanya baris selisih Tim itu. Angka sistem dan hitungan 1 tidak ditampilkan.
-5. Isi semua baris (0 bila barangnya tidak ada). Rak yang semua barisnya sudah terisi bisa dikunci (tab `KUNCI RAK HITUNGAN 2`, terpisah dari kunci rak hitungan 1). Terakhir **Submit & kunci hitungan 2**.
-6. Tab TIM tetap berisi hitungan 1. Angka akhir (rekap dan tab PIC) = `HITUNG 2` bila ada, selain itu QTY FISIK. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal.
-7. Menu admin **Hitungan 2**: buka kunci / kunci lagi, status tiap Tim, **Dihitung ulang oleh** (bawaan Tim itu sendiri, bisa diganti Tim lain), PIC hitungan 2, **Per item** untuk membagi penghitung per baris dan mengoreksi, **Buka kunci** per Tim, dan buka kunci rak. Admin juga bisa membuka Tim dan langsung mengoreksi hitungan 1. Perubahan admin sesudah dikunci dicatat di tab `KOREKSI`; status submit di tab `KUNCI HITUNG`.
+1. **Yang masuk**: item yang semua BIN-nya, di semua Tim, sudah dihitung dan raknya terkunci, yang jumlahnya beda dengan QTY SISTEM item itu (tab `QTY SISTEM`), dan punya BIN yang selisih. Hanya BIN yang selisih (QTY FISIK beda dengan QTY SISTEM di tab TIM; QTY SISTEM yang minus dianggap 0) yang dihitung ulang.
+2. **Belum milik siapa pun** sampai dibagikan. Admin membuka menu **Hitungan 2** → **Pindahkan tugas** → pilih asal dan Tim tujuan → centang BIN → **Pindahkan**. Satu centang = satu BIN beserta semua item selisih di dalamnya. **Kembalikan** membuatnya bebas lagi. Tim penghitungnya disimpan di kolom `DIHITUNG OLEH`; bila barisnya sempat keluar dari daftar (raknya dibuka lagi), pembagiannya diingat di tab `INGATAN HITUNGAN 2`.
+3. Admin menekan **Buka kunci Hitungan 2** (bawaannya terkunci; tab `BUKA HITUNGAN 2`). Selama terkunci, tim tidak bisa melihat isinya dan script menolak isiannya.
+4. Tim membuka menu **Hitungan 2**: BIN tugasnya dan item selisih di dalamnya, tanpa angka sistem dan tanpa hitungan 1. Isi semua baris (0 bila barangnya tidak ada), lalu kunci raknya (tab `KUNCI RAK HITUNGAN 2`).
+5. **Rekap progress** (admin): yang belum dibagikan, kemajuan tiap Tim, rincian, dan koreksi.
+6. Tab TIM tetap berisi hitungan 1. Angka akhir = `HITUNG 2` bila sudah diisi, termasuk 0; bila belum diisi, QTY FISIK. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal dan dicatat di tab `KOREKSI`.
+7. Menu **Rekap**, tabel selisih per item: AKHIR dan SELISIH baru dihitung bila semua BIN item itu sudah terkunci. BIN yang belum dikunci ditandai.
 
-Koreksi admin dan menu kunci hanya ada bila login diaktifkan di Vercel. Perlu `Code.gs` versi 1.9.
+Koreksi admin dan menu kunci hanya ada bila login diaktifkan di Vercel. Dengan `Code.gs` di bawah 1.9.8, hitungan 1 tetap jalan, tetapi menu admin Hitungan 2 hanya menampilkan pesan untuk memperbarui script.
 
-## Penghitung per item dan Oper BIN (versi 1.9.5)
+## Oper BIN (versi 1.9.5)
 
-- **Penghitung Hitungan 2 per item**: menu admin **Hitungan 2** → **Per item** pada satu Tim → centang baris (bisa dicari per BIN atau item) → pilih Tim penghitung → **Terapkan**. Baris lain tetap dihitung Tim bawaan. Tim yang ditunjuk melihat kartu "Selisih milik TIM n" berisi baris itu saja, mengunci rak dan submit bagiannya sendiri. Baris yang sudah terkunci lalu dipindah penghitungnya terbuka lagi untuk Tim baru; angkanya tetap. Disimpan di kolom tambahan tab `HITUNGAN 2`.
 - **Oper BIN** (admin): pilih Tim asal, Tim tujuan, dan BIN-nya. Semua baris BIN itu, beserta angka, nama, dan jamnya, pindah dari tab TIM asal ke tab TIM tujuan, dan tercatat di tab `OPER BIN`. Ditolak bila salah satu Tim sudah submit hitungan 1, rak terkait sedang dikunci, atau BIN itu sudah punya hasil hitungan 2. Isian yang belum terkirim dari HP Tim asal tidak ikut pindah; HP itu menampilkan daftarnya untuk diketik ulang.
 - Mengupload ulang dataset dengan pembagian per Blok mengembalikan BIN ke pembagian awal.
 
 ## Password Tim, kunci per rak, dan jam input (versi 1.7)
 
 - **Password Tim**: akun Stock Opname tidak pakai kata sandi akun. Setelah memilih Tim, masukkan password Tim itu. Passwordnya ada di tab `PASS TIM` (baris 1 judul, `TIM | PASS`); huruf besar / kecil dianggap sama. Tim tanpa password tidak bisa dibuka. Pakai password yang tidak mudah ditebak; menggantinya di Sheet langsung mengeluarkan perangkat yang memakai password lama. Password Tim tidak disimpan di perangkat: diminta lagi setelah halaman dimuat ulang atau setelah kembali ke layar pilih Tim. Begitu benar, langsung masuk ke halaman hitung. Isian yang belum terkirim saat halaman dimuat ulang tetap tersimpan dan dikirim setelah password dimasukkan lagi.
-- **Kunci per rak**: rak = huruf dan nomor di depan BIN (`E1.5` → rak E1, `B1.L` → rak B1, `LP1.2` → rak LP1). Di menu Hitung, ketuk rak untuk melihat isinya, lalu tekan **Kunci rak …**. Isian rak itu tidak bisa diubah lagi; hanya admin yang bisa **Buka** (di menu Hitung atau Jam Input). Selisihnya tetap masuk Hitungan 2 saat Tim menekan Submit. Daftar rak terkunci disimpan di tab `KUNCI RAK`. Perlu `Code.gs` versi 1.8.
+- **Kunci per rak**: rak = huruf dan nomor di depan BIN (`E1.5` → rak E1, `B1.L` → rak B1, `LP1.2` → rak LP1). Di menu Hitung, ketuk rak untuk melihat isinya, lalu tekan **Kunci rak …**. Isian rak itu tidak bisa diubah lagi; hanya admin yang bisa **Buka** (di menu Hitung atau Jam Input). Item yang semua BIN-nya sudah terkunci dan jumlahnya selisih masuk Hitungan 2 sendiri. Daftar rak terkunci disimpan di tab `KUNCI RAK`. Perlu `Code.gs` versi 1.8.
 - **Riwayat** (admin), tab *Riwayat input*: jam isian pertama dan terakhir tiap Tim, dan rincian per jam: BIN, item, jumlah, dan siapa yang mengisi. Yang tercatat adalah waktu terakhir tiap baris diisi.
 - **Riwayat** (admin), tab *Riwayat perubahan*: setiap angka yang diganti (hitungan 1, item temuan, hitungan 2, koreksi admin): angka lama, angka baru, jam, siapa yang mengubah, dan siapa yang mengisi sebelumnya. Dibaca dari tab `LOG_UBAH`, 1000 terbaru. Perlu `Code.gs` versi 1.9.4; perubahan sebelum itu tidak tercatat.
 - **Riwayat** (admin), tab *Riwayat hapus*: item temuan, baris daftar, isian QTY, dan dataset yang dihapus, beserta jam dan siapa yang menghapus. Dibaca dari tab `LOG_APP`. Perlu `Code.gs` versi 1.9.3; item temuan yang dihapus sebelum itu hanya tercatat jumlahnya.
