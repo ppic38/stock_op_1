@@ -174,7 +174,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.9';
+var VERSION = '2.0';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -307,9 +307,9 @@ function checkToken_(t) {
   if (String(t || '') !== CFG.TOKEN) throw new Error('Token salah.');
 }
 
-function withLock_(fn) {
+function withLock_(fn, tunggu) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) throw new Error('Server sedang sibuk, coba lagi sebentar lagi.');
+  if (!lock.tryLock(tunggu || 30000)) throw new Error('Server sedang sibuk, coba lagi sebentar lagi.');
   try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 
@@ -317,7 +317,7 @@ function withLock_(fn) {
    AKSI: DATASET  (tarik data satu TIM)
    =================================================================== */
 function actionDataset_(p) {
-  var tim = parseTim_(p.tim), t = openTab_(tim, false);
+  var tim = parseTim_(p.tim), t = muatBlok_(openTab_(tim, false));
   var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true);
   var sis = readCol_(t, 'SIS', false), fis = readCol_(t, 'FISIK', false), sta = readCol_(t, 'STATUS', true);
   var nam = readCol_(t, 'NAMA', true), wak = readCol_(t, 'WAKTU', true), idc = readCol_(t, 'ID', true);
@@ -415,7 +415,7 @@ function actionSubmit_(p) {
 
   cekVer_(tim, p);
   var koreksi = cekKunci_(tim, p), catat = [], terhapus = [];      // terhapus: rincian untuk menu Riwayat
-  var t = openTab_(tim, true), C = t.col, n = t.n, now = nowStr_();
+  var t = muatBlok_(openTab_(tim, true), true), C = t.col, n = t.n, now = nowStr_();
   var bin = readCol_(t, 'BIN', true), item = readCol_(t, 'ITEM', true), cat = readCol_(t, 'CAT', true);
   var fis = readCells_(t, 'FISIK'), sta = C.STATUS ? readCells_(t, 'STATUS') : null, sel = C.SEL ? readCells_(t, 'SEL') : null;
   var nam = readCells_(t, 'NAMA'), wak = readCells_(t, 'WAKTU'), idc = readCol_(t, 'ID', true);
@@ -680,12 +680,12 @@ function actionBaris_(p) {
   return { ok: true, tim: tim, op: op, r: row };
 }
 
+var LOG_HEAD = ['WAKTU', 'TIM', 'PETUGAS', 'DIPERBARUI', 'TEMUAN BARU', 'TEMUAN DIUBAH', 'TIDAK DITEMUKAN', 'BEDA DENGAN SEBELUMNYA', 'TEMUAN DIHAPUS', 'PERUBAHAN BARIS'];
 function logBaris_(tim, nama, waktu, teks) {
   if (!CFG.LOG_SHEET) return;
   try {
     var book = ss_(), sh = book.getSheetByName(CFG.LOG_SHEET);
-    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 3).setValues([['WAKTU', 'TIM', 'PETUGAS']]).setFontWeight('bold'); sh.setFrozenRows(1); }
-    sh.getRange(1, 10).setValue('PERUBAHAN BARIS').setFontWeight('bold');
+    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 10).setValues([LOG_HEAD]).setFontWeight('bold'); sh.setFrozenRows(1); }
     sh.appendRow([waktu, tim ? 'TIM ' + tim : '-', nama, '', '', '', '', '', '', teks]);
   } catch (e) { /* log tidak boleh menggagalkan perubahan */ }
 }
@@ -770,7 +770,7 @@ function logSubmit_(tim, nama, res) {
   if (!CFG.LOG_SHEET) return;
   try {
     var book = ss_(), sh = book.getSheetByName(CFG.LOG_SHEET);
-    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 9).setValues([['WAKTU', 'TIM', 'PETUGAS', 'DIPERBARUI', 'TEMUAN BARU', 'TEMUAN DIUBAH', 'TIDAK DITEMUKAN', 'BEDA DENGAN SEBELUMNYA', 'TEMUAN DIHAPUS']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    if (!sh) { sh = book.insertSheet(CFG.LOG_SHEET); sh.getRange(1, 1, 1, 10).setValues([LOG_HEAD]).setFontWeight('bold'); sh.setFrozenRows(1); }
     sh.appendRow([res.at, 'TIM ' + tim, nama, res.updated + res.cleared, res.appended, res.temuanUpdated, res.missing.length, res.conflictCount, res.deleted]);
   } catch (e) { /* log tidak boleh menggagalkan kiriman */ }
 }
@@ -1018,17 +1018,39 @@ function catatKoreksi_(baris) {
    Daftarnya disusun ulang hanya bila ada yang berubah (rak dikunci/dibuka, koreksi, temuan, QTY SISTEM, dataset),
    dan baru dikerjakan saat daftarnya dibaca, supaya mengunci rak tetap cepat. */
 var ATURAN_H2 = 'aturan 4';      // ganti bila syarat di susunItem2_ berubah, supaya daftar yang sudah ada disusun ulang
-function tandaiH2_() { PropertiesService.getScriptProperties().setProperty('H2_SEGAR', ''); }
+var JEDA_H2 = 60000;             // jarak terpendek antar penyusunan otomatis; Muat ulang oleh admin tidak menunggu
+function tandaiH2_() { PropertiesService.getScriptProperties().setProperty('H2_SEGAR', 'ubah ' + Date.now() + ' ' + Math.random()); }
+/* Bahan (tab TIM dan QTY SISTEM) dibaca TANPA menahan antrean, karena itu bagian terlamanya. Antrean hanya ditahan sebentar:
+   - sebelum membaca, untuk mencatat tanda perubahan terakhir. Semua aksi yang mengubah bahan mengganti tanda itu lebih dulu
+   - saat menulis. Bila tandanya sudah berganti, bahannya basi: dibuang, dan disusun lagi pada pembacaan berikutnya */
 function segarkanH2_(paksa) {
-  var props = PropertiesService.getScriptProperties();
-  if (!paksa && props.getProperty('H2_SEGAR') === ATURAN_H2) return;
+  var props = PropertiesService.getScriptProperties(), tanda = null;
+  var isi = function (k) { return props.getProperty(k) || ''; };
+  var dikerjakan = function () { return Date.now() - (Number(isi('H2_JALAN')) || 0) < 90000; };      // sedang disusun permintaan lain
+  var umur = function () { var a = isi('H2_WAKTU').split('|'); return a[0] === ATURAN_H2 ? Date.now() - Number(a[1]) : Infinity; };
+  if (!paksa && (isi('H2_SEGAR') === ATURAN_H2 || umur() < JEDA_H2 || dikerjakan())) return;          // daftar terakhir masih dipakai
   try {
     withLock_(function () {
-      if (!paksa && props.getProperty('H2_SEGAR') === ATURAN_H2) return;
-      susunItem2_();
+      if (!paksa && (isi('H2_SEGAR') === ATURAN_H2 || dikerjakan())) return;
+      tanda = isi('H2_SEGAR'); props.setProperty('H2_JALAN', String(Date.now()));
+    }, paksa ? 30000 : 2000);
+    if (tanda === null) return;
+    var bahan = bahanH2_();
+    withLock_(function () {
+      var basi = isi('H2_SEGAR') !== tanda;
+      if (basi && !paksa && umur() < 300000) return;             // lebih dari 5 menit belum berhasil: dibaca ulang di dalam antrean
+      susunItem2_(basi ? bahanH2_() : bahan);
       props.setProperty('H2_SEGAR', ATURAN_H2);
+      props.setProperty('H2_WAKTU', ATURAN_H2 + '|' + Date.now());
     });
-  } catch (e) { if (!/sibuk/.test(String(e && e.message))) throw e; }        // sedang dipakai: daftar terakhir dulu, disusun pada pembacaan berikutnya
+  } catch (e) { if (paksa && !/sibuk/.test(String(e && e.message))) throw e; }        // daftar terakhir dulu, disusun pada pembacaan berikutnya
+  finally { if (tanda !== null) props.setProperty('H2_JALAN', ''); }
+}
+// tab yang ada tetapi gagal dibaca membatalkan penyusunan: kalau dilewati, hasil hitungan 2 Tim itu ikut hilang
+function bahanH2_() {
+  var out = { stok: actionStok_().rows, tim: {} };
+  for (var t = 1; t <= CFG.TIM_MAX; t++) out.tim[t] = findTab_(t) ? barisTim_(t) : null;
+  return out;
 }
 
 function barisTim_(tim) {
@@ -1048,14 +1070,14 @@ function barisTim_(tim) {
 // Item masuk bila semua lokasinya terisi dan terkunci, jumlahnya beda dengan QTY SISTEM item, dan ada BIN yang selisih. Yang masuk hanya BIN yang selisih.
 // Item yang selisih tetapi semua BIN-nya cocok tidak masuk: menghitung ulang tidak akan mengubahnya.
 // Item yang sudah punya hasil hitungan 2 tetap di daftar. Hasil bertahan selama hitungan 1 barisnya tidak berubah.
-function susunItem2_() {
+function susunItem2_(bahan) {
   var stok = {}, adaStok = false;
-  actionStok_().rows.forEach(function (r) { stok['~' + r[0]] = r[2]; adaStok = true; });
+  bahan.stok.forEach(function (r) { stok['~' + r[0]] = r[2]; adaStok = true; });
   if (!adaStok) return;                                          // tanpa QTY SISTEM per item, selisih belum bisa ditentukan
   var info = bacaKunci_(), rak = bacaRak_(), now = nowStr_(), lamaSemua = bacaH2_(), semua = [], batal = [], item = {}, ingat = bacaBagi_(), ingatTadi = Object.keys(ingat).join();
   for (var tim = 1; tim <= CFG.TIM_MAX; tim++) {
-    var milik = [], lama = {}, kunci = rak[tim] || {};
-    try { milik = barisTim_(tim); } catch (e) { continue; }       // tab TIM belum ada
+    var milik = bahan.tim[tim], lama = {}, kunci = rak[tim] || {};
+    if (!milik) continue;                                         // tab TIM belum ada
     lamaSemua.forEach(function (x) { if (x.tim === tim) { var k = kunciH2_(x.bin, x.item, x.temuan); (lama[k] = lama[k] || []).push(x); } });
     // baris kembar dibedakan lewat hitungan 1, lalu QTY SISTEM
     [true, false].forEach(function (pakaiSis) {
@@ -1834,8 +1856,19 @@ function ensureHelpers_(sheet, col) {
 
 function blanks_(n) { var a = []; for (var i = 0; i < n; i++) a.push(''); return a; }
 
+// isi tab dibaca sekaligus (nilai, tampilan, rumus), supaya antrean simpan tidak lama ditahan. Dipakai sebelum ada yang ditulis
+function muatBlok_(t, rumus) {
+  if (t.n < 1) return t;
+  var lebar = 1; Object.keys(t.col).forEach(function (k) { lebar = Math.max(lebar, t.col[k]); });
+  var rg = t.sheet.getRange(t.first, 1, t.n, lebar);
+  t.blok = { v: rg.getValues(), d: rg.getDisplayValues(), f: rumus ? rg.getFormulas() : null };
+  return t;
+}
+function kolomBlok_(m, c) { return m.map(function (b) { return b[c - 1]; }); }
+
 function readCol_(t, k, display) {
   if (!t.col[k] || t.n < 1) return blanks_(t.n);
+  if (t.blok) return kolomBlok_(display ? t.blok.d : t.blok.v, t.col[k]);
   var rg = t.sheet.getRange(t.first, t.col[k], t.n, 1), v = display ? rg.getDisplayValues() : rg.getValues(), out = [];
   for (var i = 0; i < v.length; i++) out.push(v[i][0]);
   return out;
@@ -1844,6 +1877,7 @@ function readCol_(t, k, display) {
 // nilai sel; kalau selnya rumus, yang diambil teks rumusnya (supaya rumus tidak hilang saat ditulis balik)
 function readCells_(t, k) {
   if (!t.col[k] || t.n < 1) return blanks_(t.n);
+  if (t.blok && t.blok.f) { var rumus = kolomBlok_(t.blok.f, t.col[k]); return kolomBlok_(t.blok.v, t.col[k]).map(function (x, i) { return rumus[i] || x; }); }
   var rg = t.sheet.getRange(t.first, t.col[k], t.n, 1), v = rg.getValues(), f = rg.getFormulas(), out = [];
   for (var i = 0; i < v.length; i++) out.push(f[i][0] ? f[i][0] : v[i][0]);
   return out;

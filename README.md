@@ -58,6 +58,16 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
 - **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, **HIT 1 − HIT 2** (hanya BIN yang hitungan 2-nya dipakai), dan **KETERANGAN** bebas. Semua kolom bisa diurutkan, dan bisa diunduh sebagai Excel. Keterangan disimpan di tab `KETERANGAN ITEM` (perlu `Code.gs` versi 1.9.9), tidak hilang saat QTY SISTEM diupload ulang, dan belum ikut ke file export.
 
+## Antrean simpan (versi 2.0)
+
+Apps Script menyimpan satu per satu. Kiriman yang menunggu lebih dari 30 detik ditolak dengan "Server sedang sibuk". Supaya antreannya pendek:
+
+- **Isian dikumpulkan**: isian pertama langsung dikirim, yang menyusul dalam 15 detik jadi satu kiriman. Isian tetap tersimpan di perangkat, dan langsung dikirim saat aplikasi ditinggalkan.
+- **Dicoba lagi sendiri**: penolakan karena sibuk diulang sampai 3 kali, termasuk saat mengunci rak.
+- **Daftar Hitungan 2** (`Code.gs` 2.0): tab TIM dibaca tanpa menahan antrean, paling sering sekali per 60 detik. Admin bisa memaksa dengan **Muat ulang**. Bila ada perubahan selagi dibaca, atau satu tab gagal dibaca, penyusunan dibatalkan dan daftar terakhir tetap dipakai.
+
+Halaman ini tetap jalan dengan `Code.gs` 1.9.9; poin terakhir baru berlaku setelah versi 2.0 dideploy.
+
 ## Hitungan 2 per item (versi 1.9.8)
 
 Hitungan 2 ada di dalam Stock Opname: Tim, anggota, PIC, dan password sama. Daftarnya disusun sendiri oleh script di tab `HITUNGAN 2`; tidak ada tombol untuk memasukkannya.

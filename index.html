@@ -1162,6 +1162,7 @@ const H2 = { sibuk: false, err: '', q: '', f: 'all', cat: '', bin: '', item: '',
 const H2A = { tab: 'bagi', data: null, rows: [], part2: null, item: null, at: 0, sibuk: false, err: '', dari: '', ke: 0, q: '', gagal: '', pilih: new Set() };   // rows: semua lokasi Hitungan 2; tim = pemilik data, oleh = Tim penghitungnya (0 = belum dibagikan). dari: 'b7' = data TIM 7 yang belum dibagikan, 't5' = tugas yang sudah di TIM 5
 const H2R = { tim: 0, q: '', limit: 200, ubah: new Map() };      // Rekap progress: rincian dan koreksi satu Tim penghitung
 let h2Timer = 0;
+function h2Nanti(ms) { clearTimeout(h2Timer); h2Timer = setTimeout(kirimH2, Math.max(ms, sisaJeda(H2.kirimAt || 0))); }
 const h2Kunci = r => r.bin + '|' + r.item + '|' + (r.temuan ? 'T' : '') + '|' + r.n;
 const h2Semua = () => Object.values(S.h2).flatMap(d => d.sasaran);
 const h2Tertunda = () => h2Semua().reduce((n, s) => n + s.rows.filter(r => r.dirty).length, 0);
@@ -1294,7 +1295,7 @@ async function muatH2(diam = false) {                 // diam = penyegaran berka
 }
 async function kirimH2() {
   if (H2.kirim || !syReady() || perluMasuk() || scriptP2 !== true || !h2BisaKirim()) return;
-  H2.kirim = true; clearTimeout(h2Timer); H2.gagal = '';
+  H2.kirim = true; clearTimeout(h2Timer); H2.gagal = ''; H2.kirimAt = Date.now();
   let segar = false;
   try {
     for (const [tim, d] of Object.entries(S.h2)) for (const s of d.sasaran) {
@@ -1315,7 +1316,7 @@ async function kirimH2() {
         else H2.gagal = e.message;
       }
     }
-  } finally { H2.kirim = false; touch(); paintSync(); if (!H2.gagal && h2BisaKirim()) h2Timer = setTimeout(kirimH2, 800); if (segar && ROUTE === 'hitung2') setTimeout(muatH2, 0); }
+  } finally { H2.kirim = false; touch(); paintSync(); if (!H2.gagal && h2BisaKirim()) h2Nanti(800); if (segar && ROUTE === 'hitung2') setTimeout(muatH2, 0); }
 }
 
 function vHitung2() {
@@ -1435,13 +1436,13 @@ on('input', '.h2i', inp => {
   hint.textContent = ev.empty ? '' : fmt(ev.val); tr.classList.toggle('r-ok', r.fisik != null); $('.h2-n', tr.closest('.card')).textContent = h2Hitung(s);
   $('#h2-atas').innerHTML = h2KpiHTML();
   const bar = $('.rakbar', tr.closest('.card')), x = (($('.rak-list', bar) || {}).scrollLeft) || 0; bar.innerHTML = h2RakHTML(s); const l = $('.rak-list', bar); if (l) l.scrollLeft = x;
-  touch(); H2.gagal = ''; clearTimeout(h2Timer); h2Timer = setTimeout(kirimH2, 1500); paintSync();
+  touch(); H2.gagal = ''; h2Nanti(1500); paintSync();
 });
 on('keydown', '.h2i', (inp, e) => {
   if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return; e.preventDefault();
   const a = [...$$('.h2i')], n = a[a.indexOf(inp) + (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1)];
   if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); }
-  if (e.key === 'Enter') kirimH2();
+  if (e.key === 'Enter') h2Nanti(0);
 });
 on('input', '#h2q', t => { H2.q = t.value; H2.limit = 300; paintH2(); });
 on('change', '#h2u', t => { H2.urut = t.value; H2.limit = 300; paintH2(); });
@@ -3666,11 +3667,15 @@ async function checkLink() {
   } catch (e) { syState = 'fail'; syErr = e.message; return e.message; }
 }
 /* Kirim langsung ke Sheet: begitu selesai mengisi (Enter / pindah kotak), atau 2 detik setelah berhenti mengetik */
-function autoPush() { if (syReady() && !perluMasuk() && !syBusy && pendingInfo().total) runSync('push', { silent: true }); }
+/* Isian pertama langsung dikirim; yang menyusul dalam 15 detik dikumpulkan jadi satu kiriman, supaya antrean di server pendek */
+const JEDA_KIRIM = 15000;
+let kirimAkhir = 0;
+const sisaJeda = akhir => Math.max(0, akhir + JEDA_KIRIM - Date.now());
+function autoPush() { if (syReady() && !perluMasuk() && !syBusy && pendingInfo().total) { kirimAkhir = Date.now(); runSync('push', { silent: true }); } }
 function queueAuto(ms) {
   if (!syReady() || perluMasuk()) return;
   const typing = document.activeElement && document.activeElement.classList.contains('q');
-  clearTimeout(autoT); autoT = setTimeout(autoPush, ms ?? (typing ? 2000 : 300));
+  clearTimeout(autoT); autoT = setTimeout(autoPush, Math.max(ms ?? (typing ? 2000 : 300), sisaJeda(kirimAkhir)));
 }
 const waitIdle = async () => { for (let i = 0; syBusy && i < 600; i++) await new Promise(r => setTimeout(r, 200)); };
 const manualRow = r => String(r.id).startsWith('sheet-');   // item temuan yang diketik langsung di sheet: hanya dibaca
@@ -3698,6 +3703,7 @@ function paintSync() {
   if (saveFail) [st, text] = ['fail', 'GAGAL menyimpan, backup sekarang'];
   else if (perluMasuk()) [st, text] = ['warn', p.total + p.tunggu ? `${fmt(p.total + p.tunggu)} menunggu, silakan masuk` : 'Belum masuk'];
   else if (!ready) [st, text] = proxyPending ? ['busy', 'Menyambung…'] : ['off', 'Belum tersambung ke Sheet'];
+  else if (antre) [st, text] = ['busy', 'Antre di server, dicoba lagi…'];
   else if (syState === 'fail') [st, text] = ['fail', p.total ? `${fmt(p.total)} belum terkirim` : 'Sheet tidak terjangkau'];
   else if (p.total) [st, text] = ['busy', 'Mengirim ke Sheet…'];
   else if (p.tunggu) [st, text] = ['warn', `${fmt(p.tunggu)} menunggu password TIM ${p.tim.join(', ')}`];
@@ -3715,7 +3721,21 @@ function paintSync() {
 /* sesi yang dikirim: admin, atau sesi Tim yang dimaksud (kalau tanpa Tim: Tim mana pun yang sudah dibuka) */
 const sesiUntuk = body => adminMasuk() ? AKUN.sesi : sesiTim(body.tim) || sesiTim(S.session.tim) || Object.values(AKUN.tim)[0] || '';
 const VERSI_APP = 2;   // penghubung menolak item temuan dari halaman yang lebih lama
+/* "Server sedang sibuk" muncul sebelum apa pun dikerjakan di Google, jadi aman diulang sendiri */
+let antre = 0;
+const SIBUK = /Server sedang sibuk/, acak = n => Math.random() * n;
 async function api(action, body = {}, ms = 60000) {
+  for (let ke = 1; ; ke++) {
+    try { return await apiSekali(action, body, ms); }
+    catch (e) {
+      if (!SIBUK.test(e.message)) throw e;
+      if (ke > 3) throw new Error('Server sedang sibuk. Isian aman di perangkat ini, coba lagi sebentar.');
+      antre++; paintSync();
+      try { await new Promise(ok => setTimeout(ok, 1500 + acak(3000 * ke))); } finally { antre--; paintSync(); }
+    }
+  }
+}
+async function apiSekali(action, body = {}, ms = 60000) {
   const url = PROXY ? PROXY_PATH : SY.url.trim();
   if (!PROXY && !/^https?:\/\//i.test(url)) throw new Error('Alamat web app belum benar (harus diawali https://).');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
@@ -3937,7 +3957,7 @@ async function runSync(kind, { silent = false, keep = false, quiet = false } = {
     else if (ROUTE === 'rekap' || ROUTE === 'jam') rerender();   // angka dan keterangan "belum terkirim" ikut berubah
     else { if (pulled && ROUTE !== 'mulai') redraw(keep); if (ROUTE !== 'mulai') paintKpis(); }
     paintSync();
-    if (pendingInfo().total) queueAuto(syState === 'fail' || warn ? 8000 : 200);   // ada yang diisi selagi mengirim, atau perlu dicoba lagi
+    if (pendingInfo().total) queueAuto(syState === 'fail' || warn ? 8000 + acak(7000) : 200);   // ada yang diisi selagi mengirim, atau perlu dicoba lagi
   }
 }
 
@@ -4076,15 +4096,17 @@ document.addEventListener('click', async e => {
 });
 on('click', '[data-sy-run]', b => { if (!syReady()) return openSync(); runSync(b.dataset.syRun); });
 $('#sync').addEventListener('click', openSync);
+const SEGAR_H2 = 75000 + acak(30000);      // tiap perangkat beda, supaya tidak meminta bersamaan
 setInterval(() => {
-  autoPush(); kirimH2();
+  if (!sisaJeda(kirimAkhir)) autoPush();
+  if (!sisaJeda(H2.kirimAt || 0)) kirimH2();
   if (document.visibilityState !== 'visible' || ROUTE !== 'hitung2') return;
   if (P2.buka === false) muatP2();                                                                      // menunggu dibuka admin
-  else if (Date.now() - H2.at > 60000 && !h2Tertunda() && !$('.h2i:focus') && !$('.mask')) muatH2(true);   // item baru masuk sendiri, tidak saat sedang mengetik
+  else if (Date.now() - H2.at > SEGAR_H2 && !h2Tertunda() && !$('.h2i:focus') && !$('.mask')) muatH2(true);   // item baru masuk sendiri, tidak saat sedang mengetik
 }, 15000);   // percobaan ulang bila kiriman sebelumnya gagal
 window.addEventListener('online', () => { queueAuto(200); kirimH2(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { if (saveT) saveNow(); autoPush(); }   // pindah aplikasi / kunci layar: kirim sekarang
+  if (document.visibilityState === 'hidden') { if (saveT) saveNow(); autoPush(); kirimH2(); }   // pindah aplikasi / kunci layar: kirim sekarang
   else if (perluMasuk()) return;
   else if (ROUTE === 'atur2') muatH2A();
   else if (ROUTE === 'rekap' || ROUTE === 'jam') { if (!syBusy && Date.now() - (rkInfo ? rkInfo.at : 0) > 60000) muatRekap(); }
