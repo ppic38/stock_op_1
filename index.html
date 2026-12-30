@@ -2014,7 +2014,7 @@ function selPetugas(t, s) {
   return `<b>${esc(p.pic)}</b> <small class="muted">PIC</small>${p.hitung ? `<br><small class="muted">Penghitung: ${esc(p.hitung)}</small>` : ''}`;
 }
 /* selisih per item: QTY SISTEM dari Inventory Summary (tab QTY SISTEM), hitungan = jumlah semua BIN semua Tim.
-   Angka tiap BIN: hitungan 2 bila ada, kalau tidak hitungan 1. Baris kosong baru dianggap 0 sesudah hitungan 1 Tim itu dikunci. */
+   Angka akhir tiap BIN: hitungan 2 bila tidak 0, kalau 0 atau belum dihitung memakai hitungan 1. Baris kosong baru dianggap 0 sesudah hitungan 1 Tim itu dikunci. */
 const SL = { tim: 0, jenis: 'semua', lengkap: false, q: '', limit: 100 };
 const slStok = () => STOK && STOK.map.size ? STOK.map : null;
 /* baris Hitungan 2 per Tim (tab HITUNGAN 2): siapa yang menghitung ulang tiap BIN */
@@ -2049,8 +2049,8 @@ function daftarSelisih() {
     let x = peta.get(n); if (!x) peta.set(n, x = { item: n, cat: r.cat, h1: 0, h2: 0, total: 0, perlu: false, tunggu: new Set(), semua: new Set(), belum: new Set(), bin: [] });
     const temuan = isTmn(r), nilai = akhir(r), nol = nilai == null && !temuan && terkunci(t), isi = nilai ?? (nol ? 0 : null);
     const e = ambilUlang(t, r), h2 = r.h2 ?? (e ? e.h2 : null);
-    // BIN selisih (ada di daftar Hitungan 2; sebelum masuk Hitungan 2: hitungan 1 beda dari sistem BIN) memakai hitungan 2, belum ada = 0. BIN yang cocok memakai hitungan 1.
-    const perlu = h2 != null || (terkunci(t) && RK2.tim.has(t) ? !!e : r.sis != null && (r.fisik || 0) !== r.sis), hasil = perlu ? h2 ?? 0 : r.fisik || 0;
+    // BIN selisih (ada di daftar Hitungan 2; sebelum masuk Hitungan 2: hitungan 1 beda dari sistem BIN) memakai hitungan 2; selama masih 0 atau belum dihitung tetap memakai hitungan 1.
+    const perlu = h2 != null || (terkunci(t) && RK2.tim.has(t) ? !!e : r.sis != null && (r.fisik || 0) !== r.sis), hasil = h2 || r.fisik || 0;
     const oleh2 = e ? e.oleh : h2 != null || (perlu && terkunci(t)) ? (S.kunci[t] && S.kunci[t].oleh2) || t : 0;     // siapa menghitung ulang BIN ini
     if (!temuan) { x.semua.add(r.bin); if (isi == null) x.belum.add(r.bin); }
     x.h1 += r.fisik || 0; x.total += hasil;
@@ -2112,7 +2112,7 @@ function paintSL() {
   const jumlah = syarat => dasar.filter(syarat).reduce((n, x) => n + x.sel, 0);
   const tab = (k, label, n) => `<button type="button" data-sl="${k}" class="${SL.jenis === k ? 'on' : ''}">${label} <b>${fmt(n)}</b></button>`;
   const pilihan = [...new Set([...per.keys(), ...(SL.tim ? [SL.tim] : [])])].sort((a, b) => a - b);
-  el.innerHTML = `<div class="card-b"><div class="muted">QTY SISTEM dari tab QTY SISTEM. Angka dijumlah dari semua BIN dan semua Tim. HITUNG 2 hanya angka hitung ulang (belum dihitung = 0). AKHIR = hitungan 1 untuk BIN yang tidak selisih, hitungan 2 untuk BIN yang selisih; SELISIH = AKHIR − QTY SISTEM.</div>
+  el.innerHTML = `<div class="card-b"><div class="muted">QTY SISTEM dari tab QTY SISTEM. Angka dijumlah dari semua BIN dan semua Tim. HITUNG 2 hanya angka hitung ulang (belum dihitung = 0). AKHIR dihitung per BIN: hitungan 2 bila tidak 0, kalau masih 0 memakai hitungan 1; SELISIH = AKHIR − QTY SISTEM.</div>
     <div class="kpis"><div class="kpi"><div class="l">Item ada selisih</div><div class="v">${fmt(dasar.length)}</div></div><div class="kpi"><div class="l">Semua BIN sudah dihitung</div><div class="v">${fmt(dasar.filter(x => !x.belum.size).length)}</div></div><div class="kpi"><div class="l">Kurang</div><div class="v ri-min">${fmt(jumlah(x => x.sel < 0))}</div></div><div class="kpi"><div class="l">Lebih</div><div class="v ri-plus">${tanda(jumlah(x => x.sel > 0))}</div></div></div>
     <div class="seg ri-seg">${tab('semua', 'Semua', dasar.length)}${tab('kurang', 'Kurang', dasar.filter(x => x.sel < 0).length)}${tab('lebih', 'Lebih', dasar.filter(x => x.sel > 0).length)}</div>
     <div class="sl-saring"><select id="sl-tim" aria-label="Tim"><option value="0">Semua Tim</option>${pilihan.map(t => `<option value="${t}" ${SL.tim === t ? 'selected' : ''}>TIM ${t} · ${fmt(per.get(t) || 0)} item</option>`).join('')}</select><input id="sl-q" class="flt" type="search" placeholder="Cari item atau BIN…" value="${esc(SL.q)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
