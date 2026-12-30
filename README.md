@@ -56,7 +56,7 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **File asli** (sheet dengan kolom `Blok`, `Kategori Bin`, `Bin`, `Item Name`, `Category`, `Saldo`) langsung dibagi ke TIM menurut **Pembagian Blok per Tim** (tab `PEMBAGIAN`).
 - **Master Item** (tab `MASTER ITEM`): ganti nama / kategori yang diterapkan otomatis saat upload. Diisi lewat **Upload perbaikan** di kartu Cocokkan.
 - **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
-- **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, bisa diunduh sebagai Excel.
+- **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, **HIT 1 − HIT 2** (hanya BIN yang hitungan 2-nya dipakai), dan **KETERANGAN** bebas. Semua kolom bisa diurutkan, dan bisa diunduh sebagai Excel. Keterangan disimpan di tab `KETERANGAN ITEM` (perlu `Code.gs` versi 1.9.9), tidak hilang saat QTY SISTEM diupload ulang, dan belum ikut ke file export.
 
 ## Hitungan 2 per item (versi 1.9.8)
 
@@ -67,7 +67,7 @@ Hitungan 2 ada di dalam Stock Opname: Tim, anggota, PIC, dan password sama. Daft
 3. Admin menekan **Buka kunci Hitungan 2** (bawaannya terkunci; tab `BUKA HITUNGAN 2`). Selama terkunci, tim tidak bisa melihat isinya dan script menolak isiannya.
 4. Tim membuka menu **Hitungan 2**: BIN tugasnya dan item selisih di dalamnya, tanpa angka sistem dan tanpa hitungan 1. Isi semua baris (0 bila barangnya tidak ada), lalu kunci raknya (tab `KUNCI RAK HITUNGAN 2`).
 5. **Rekap progress** (admin): yang belum dibagikan, kemajuan tiap Tim, rincian, dan koreksi.
-6. Tab TIM tetap berisi hitungan 1. Angka akhir = `HITUNG 2` bila sudah diisi, termasuk 0; bila belum diisi, QTY FISIK. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal dan dicatat di tab `KOREKSI`.
+6. Tab TIM tetap berisi hitungan 1. Angka akhir = `HITUNG 2` bila diisi selain 0; bila 0 atau belum diisi, QTY FISIK. Untuk BIN yang ternyata kosong, admin mengoreksi hitungan 1 menjadi 0. Bila hitungan 1 suatu baris diubah, hasil hitung ulang baris itu batal dan dicatat di tab `KOREKSI`.
 7. Menu **Rekap**, tabel selisih per item: AKHIR dan SELISIH baru dihitung bila semua BIN item itu sudah terkunci. BIN yang belum dikunci ditandai.
 
 Koreksi admin dan menu kunci hanya ada bila login diaktifkan di Vercel. Dengan `Code.gs` di bawah 1.9.8, hitungan 1 tetap jalan, tetapi menu admin Hitungan 2 hanya menampilkan pesan untuk memperbarui script.

@@ -11,7 +11,7 @@
  Sebelum ada tab QTY SISTEM, daftar dan QTY SISTEM diambil dari tab TIM.
  Yang ditulis angka biasa (tanpa rumus), diperbarui otomatis tiap 1 menit.
  QTY FISIK yang dipakai = HITUNG 2 di tab HITUNGAN 2 bila barisnya sudah
- dihitung ulang, selain itu QTY FISIK di tab TIM.
+ dihitung ulang dan isinya bukan 0, selain itu QTY FISIK di tab TIM.
 
  CARA PASANG (sekali saja). File ini DITAMBAHKAN, Code.gs tidak diubah.
  ---------------------------------------------------------------------
@@ -150,7 +150,7 @@ function picHitung_(buku) {
       x.sis += (kSis >= 0 && picAngka_(data[r][kSis])) || 0;
       var f = picAngka_(data[r][kFisik]);
       var q = ulang[picKunciUlang_(t, kBin >= 0 ? data[r][kBin] : '', nama, kStatus >= 0 ? data[r][kStatus] : '', f)];
-      if (q && q.length) f = q.shift();
+      if (q && q.length) { var dua = q.shift(); if (dua || f === null) f = dua; }      // hitungan 2 = 0: tetap memakai hitungan 1
       if (f !== null) x.fisik[t - 1] = (x.fisik[t - 1] || 0) + f;
     }
   }

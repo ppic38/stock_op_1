@@ -174,7 +174,7 @@
 =====================================================================
 */
 
-var VERSION = '1.9.8';
+var VERSION = '1.9.9';
 var DEFAULT_TOKEN = 'GANTI-DENGAN-KODE-RAHASIA-ANDA';
 
 var CFG = {
@@ -202,6 +202,7 @@ var CFG = {
   PASS_SHEET: 'PASS TIM',        // password tiap TIM (kolom A TIM, kolom B password), hanya dibaca
   RAK_SHEET: 'KUNCI RAK',        // rak yang dikunci (TIM, rak mis. E1, oleh, waktu)
   RAK2_SHEET: 'KUNCI RAK HITUNGAN 2', // sama, untuk rak hitungan 2 (TIM = pemilik datanya)
+  KET_SHEET: 'KETERANGAN ITEM',  // keterangan bebas per item yang diketik admin di Rekap per item
   BAGI2_SHEET: 'INGATAN HITUNGAN 2', // Tim penghitung dari baris yang sedang keluar dari HITUNGAN 2, dipakai lagi bila barisnya masuk kembali
   P2_SHEET: 'BUKA HITUNGAN 2',   // Hitungan 2 sudah dibuka kuncinya oleh admin atau belum
   MAX_ROWS_PER_REQUEST: 3000
@@ -291,9 +292,10 @@ function handle_(act, p) {
   if (act === 'koreksi2') return withLock_(function () { return actionKoreksi2_(p); });
   if (act === 'master') return actionMaster_();
   if (act === 'master_simpan') return withLock_(function () { return actionMasterSimpan_(p); });
-  if (act === 'stok') return actionStok_();
+  if (act === 'stok') { var stok = actionStok_(); stok.ket = bacaKet_().map(function (b) { return [b[0], b[1]]; }); return stok; }
+  if (act === 'ket_simpan') return withLock_(function () { return actionKetSimpan_(p); });
   if (act === 'stok_simpan') return withLock_(function () { tandaiH2_(); return actionStokSimpan_(p); });
-  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak, riwayat_hapus, riwayat_ubah, oper_bin, oper_riwayat, atur_item2.');
+  throw new Error('Aksi tidak dikenal: "' + act + '". Pilihan: ping, dataset, status, petugas, petugas_tambah, submit, baris, import, kosongkan, master, master_simpan, stok, stok_simpan, ket_simpan, kunci, buka_kunci, pasangan, hitung2, hitung2_status, hitung2_kunci, hitung2_rinci, koreksi2, hitung2_simpan, masuk_tim, kunci_rak, buka_rak, riwayat_hapus, riwayat_ubah, oper_bin, oper_riwayat, atur_item2.');
 }
 
 function json_(obj) {
@@ -1714,6 +1716,35 @@ function actionStokSimpan_(p) {
   var ditandai = tandaiMoka_(moka);
   logBaris_(0, nama, now, 'QTY SISTEM: ' + hasil.length + ' item dari ' + clean_(p.file) + '; STATUS diubah di ' + ditandai + ' baris');
   return { ok: true, ditulis: hasil.length, waktu: now, ditandai: ditandai };
+}
+
+/* ---------- keterangan bebas per item ----------
+   Tab KETERANGAN ITEM, satu baris per item. Terpisah dari QTY SISTEM supaya tidak hilang saat file baru diupload. */
+var KET_HEAD = ['ITEM', 'KETERANGAN', 'DIUBAH', 'OLEH'];
+function bacaKet_() {
+  return bacaTabel_(CFG.KET_SHEET, KET_HEAD.length).map(function (b) {
+    return [norm_(b[0]), String(b[1]).replace(/^'(?=[=+\-@'])/, '').trim(), b[2], b[3]];
+  }).filter(function (b) { return b[0] && b[1]; });
+}
+// rows: [[item, keterangan], ...]; keterangan kosong = dihapus. Item lain tidak disentuh.
+function actionKetSimpan_(p) {
+  var masuk = Array.isArray(p.rows) ? p.rows : [], now = nowStr_(), nama = namaPetugas_(p.nama) || 'ADMIN';
+  if (!masuk.length) throw new Error('Tidak ada keterangan yang dikirim.');
+  if (masuk.length > 500) throw new Error('Terlalu banyak baris (maks 500).');
+  var isi = bacaKet_(), letak = {}, n = 0;
+  isi.forEach(function (b, i) { letak['~' + b[0]] = i; });
+  masuk.forEach(function (x) {
+    var item = namaAman_(x && x[0]), teks = clean_(x && x[1]).replace(/\s+/g, ' ').slice(0, 300), i;
+    if (!item) return;
+    i = letak['~' + item];
+    if (i === undefined) { if (!teks) return; i = letak['~' + item] = isi.length; isi.push([item, '', '', '']); }
+    if (isi[i][1] === teks) return;
+    isi[i] = [item, teks, now, nama]; n++;
+  });
+  if (n) tulisTabel_(CFG.KET_SHEET, KET_HEAD, isi.filter(function (b) { return b[1]; }).map(function (b) {
+    return [b[0], /^[=+\-@']/.test(b[1]) ? "'" + b[1] : b[1], b[2], b[3]];        // tanda ' di depan: Sheets membacanya sebagai teks, bukan rumus
+  }), KET_HEAD.length);
+  return { ok: true, disimpan: n };
 }
 
 /* daftar nama item di MOKA = kolom ITEM tab QTY SISTEM; null bila belum pernah diupload */
