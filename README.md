@@ -57,6 +57,7 @@ Di menu **Dataset**, pilih file `.xlsx` atau `.csv` dengan judul kolom `BIN`, `I
 - **Master Item** (tab `MASTER ITEM`): ganti nama / kategori yang diterapkan otomatis saat upload. Diisi lewat **Upload perbaikan** di kartu Cocokkan.
 - **Upload QTY SISTEM**: file *Inventory Summary* (`Name - Variant`, `Ending`) disimpan di tab `QTY SISTEM`, dipakai tab `PIC` dan **Rekap per item**. Daftar item keduanya = semua nama di file itu, ditambah nama di dataset yang tidak ada di file (QTY SISTEM 0).
 - **Rekap per item**: item, kategori, QTY SISTEM, QTY input, selisih, **HIT 1 − HIT 2** (hanya BIN yang hitungan 2-nya dipakai), dan **KETERANGAN** bebas. Semua kolom bisa diurutkan, dan bisa diunduh sebagai Excel. Keterangan disimpan di tab `KETERANGAN ITEM` (perlu `Code.gs` versi 1.9.9), tidak hilang saat QTY SISTEM diupload ulang, dan belum ikut ke file export.
+- **Unduh Excel dan Berita Acara**: angkanya sama dengan Rekap per item. In Stock diambil dari tab `QTY SISTEM`, bukan dari template yang tersimpan di browser (MOKA melewati baris yang In Stock = Actual Stock). Item berstok yang tidak ada di BIN mana pun dicatat 0 setelah semua BIN dihitung.
 
 ## Antrean simpan (versi 2.0)
 

@@ -3099,21 +3099,26 @@ function bacaAdj(rows) {
   }
   return map.size ? { map, lewat, adj: { head: rows[at], rows: isi, k } } : { error: 'Tidak ada angka In Stock yang bisa dibaca.' };
 }
-/* export = template apa adanya; hanya Actual Stock (total semua BIN semua Tim) dan Note yang diisi.
-   Item yang belum dihitung, atau masih ada BIN-nya yang belum dihitung, dikosongkan supaya stoknya tidak berubah saat diimport */
-function susunAdj(adj, items) {
-  const peta = new Map(items.map(x => [x.item, x])), dipakai = new Set(), k = adj.k;
-  let diisi = 0, sebagian = 0;
+/* export = baris template; yang diisi Actual Stock (total semua BIN semua Tim), Note, dan In Stock.
+   In Stock diambil dari tab QTY SISTEM, sama dengan Rekap dan Berita Acara: template di perangkat ini bisa lebih lama,
+   dan MOKA melewati baris yang In Stock = Actual Stock.
+   Item yang belum dihitung, atau masih ada BIN-nya yang belum dihitung, dikosongkan supaya stoknya tidak berubah saat diimport.
+   Item yang tidak ada di BIN mana pun: 0 bila semua BIN sudah dihitung, selain itu kosong */
+function susunAdj(adj, data) {
+  const items = data.items, peta = new Map(items.map(x => [x.item, x])), dipakai = new Set(), k = adj.k, jumlah = new Map();
+  for (const r of adj.rows) { const n = namaAdj(r, k); jumlah.set(n, (jumlah.get(n) || 0) + 1); }
+  let diisi = 0, sebagian = 0, stokBeda = 0;
   const rows = adj.rows.map(asli => {
     const r = asli.slice(), n = namaAdj(r, k), x = peta.get(n); dipakai.add(n);
     const hitung = x ? x.lokasi.filter(b => b.isi != null) : [], kurang = !!x && x.lokasi.some(b => b.isi == null && !b.temuan);
-    const isi = hitung.length > 0 && !kurang;
+    const isi = hitung.length > 0 ? !kurang : !!x && x.luar && data.lengkap;
     if (isi) diisi++; else if (hitung.length) sebagian++;
+    if (x && data.pakaiStok && !x.tanpaStok && jumlah.get(n) === 1 && toNum(r[k.stok]) !== x.sis) { r[k.stok] = String(x.sis); stokBeda++; }
     r[k.aktual] = isi ? String(hitung.reduce((a, b) => a + b.isi, 0)) : '';
     if (k.note >= 0) r[k.note] = isi ? NOTE_ADJ : '';
     return r;
   });
-  return { rows: [adj.head, ...rows], diisi, sebagian, takAda: items.filter(x => !dipakai.has(x.item) && x.lokasi.some(b => b.isi)) };
+  return { rows: [adj.head, ...rows], diisi, sebagian, stokBeda, takAda: items.filter(x => !dipakai.has(x.item) && x.lokasi.some(b => b.isi)) };
 }
 function headStok(rows) {              // baris judul file qty sistem, -1 bila bukan (file dataset punya kolom BIN)
   const adj = headAdj(rows); if (adj >= 0) return adj;
@@ -3241,7 +3246,10 @@ function susunRekap(datasets, stok) {
     const s = pakaiStok ? stok.get(x.item) : null, sis = pakaiStok ? (s ? s.qty : 0) : x.bin;
     return { item: x.item, cat: (s && s.cat) || x.cat, sis, input: x.ada ? x.input : null, sel: x.ada ? x.input - sis : null, h1u: x.h1u, h2u: x.h2u, dua: x.h2u ? x.h1u - x.h2u : null, baris: x.baris, terisi: x.terisi, luar: x.luar, tanpaStok: pakaiStok && !s, lokasi: x.lokasi };
   }).sort(urut);
-  return { items, luar: items.filter(x => x.luar && x.sis), pakaiStok };     // luar = berstok tetapi tidak ada di dataset
+  /* semua BIN sudah dihitung: item berstok yang tidak ada di BIN mana pun berarti tidak ditemukan = 0 */
+  const lengkap = items.some(x => x.baris) && items.every(x => x.lokasi.every(b => b.isi != null || b.temuan));
+  if (lengkap) for (const x of items) if (x.luar && x.sis) { x.nol = true; x.input = 0; x.sel = -x.sis; }
+  return { items, luar: items.filter(x => x.luar && x.sis), pakaiStok, lengkap };     // luar = berstok tetapi tidak ada di dataset
 }
 let RI = { data: null, jenis: 'semua', q: '', urut: 'item', turun: false, sibuk: '', err: '', at: 0, coba: 0, gen: 0 };
 /* keterangan bebas per item, disimpan di tab KETERANGAN ITEM. peta = isi Sheet (null = script belum mendukung);
@@ -3304,7 +3312,7 @@ const tanda = n => n == null ? '' : (n > 0 ? '+' : '') + fmt(n);
 function riTabel() {
   const el = $('#ri-tabel'); if (!el || !RI.data) return;
   const a = riDaftar(), MAKS = 200, bisa = !!KET.peta && rkSambung();
-  el.innerHTML = a.length ? `<div class="scroll pb-gulir"><table class="tbl ri-tbl"><thead><tr>${riKepala()}</tr></thead><tbody>${a.slice(0, MAKS).map(x => `<tr><td>${esc(x.item)}${RI_SARING.nomoka(x) ? ` <span class="chip warn">${ST_NOMOKA}</span>` : ''}<small class="ri-cat-m muted">${esc(x.cat)}</small></td><td class="ri-cat">${esc(x.cat)}</td><td class="num" data-l="Sistem">${fmt(x.sis)}</td><td class="num" data-l="Input">${fmt(x.input)}${x.input != null && x.terisi < x.baris ? `<br><small class="muted">${x.terisi}/${x.baris} baris</small>` : ''}</td><td class="num ${x.sel < 0 ? 'ri-min' : x.sel > 0 ? 'ri-plus' : ''}" data-l="Selisih">${tanda(x.sel)}</td><td class="num" data-l="Hit 1 − Hit 2">${x.dua == null ? '<span class="faint">–</span>' : `${x.dua ? `<b>${tanda(x.dua)}</b>` : '0'}<br><small class="muted">${fmt(x.h1u)} − ${fmt(x.h2u)}</small>`}</td><td class="ri-ket"><input class="flt" data-ri-ket="${esc(x.item)}" value="${esc(ketDari(x.item))}" title="${esc(ketDari(x.item))}" maxlength="${KET_MAKS}" placeholder="Tulis keterangan…" aria-label="Keterangan ${esc(x.item)}" autocomplete="off"${bisa ? '' : ' disabled'}></td></tr>`).join('')}</tbody></table></div>${a.length > MAKS ? `<div class="hint" style="margin-top:6px">… ${fmt(a.length - MAKS)} item lagi. Cari namanya, atau Unduh Excel untuk semuanya.</div>` : ''}` : '<div class="hint">Tidak ada item di daftar ini.</div>';
+  el.innerHTML = a.length ? `<div class="scroll pb-gulir"><table class="tbl ri-tbl"><thead><tr>${riKepala()}</tr></thead><tbody>${a.slice(0, MAKS).map(x => `<tr><td>${esc(x.item)}${RI_SARING.nomoka(x) ? ` <span class="chip warn">${ST_NOMOKA}</span>` : ''}<small class="ri-cat-m muted">${esc(x.cat)}</small></td><td class="ri-cat">${esc(x.cat)}</td><td class="num" data-l="Sistem">${fmt(x.sis)}</td><td class="num" data-l="Input">${fmt(x.input)}${x.input != null && x.terisi < x.baris ? `<br><small class="muted">${x.terisi}/${x.baris} baris</small>` : x.nol ? '<br><small class="muted">tidak ada di BIN</small>' : ''}</td><td class="num ${x.sel < 0 ? 'ri-min' : x.sel > 0 ? 'ri-plus' : ''}" data-l="Selisih">${tanda(x.sel)}</td><td class="num" data-l="Hit 1 − Hit 2">${x.dua == null ? '<span class="faint">–</span>' : `${x.dua ? `<b>${tanda(x.dua)}</b>` : '0'}<br><small class="muted">${fmt(x.h1u)} − ${fmt(x.h2u)}</small>`}</td><td class="ri-ket"><input class="flt" data-ri-ket="${esc(x.item)}" value="${esc(ketDari(x.item))}" title="${esc(ketDari(x.item))}" maxlength="${KET_MAKS}" placeholder="Tulis keterangan…" aria-label="Keterangan ${esc(x.item)}" autocomplete="off"${bisa ? '' : ' disabled'}></td></tr>`).join('')}</tbody></table></div>${a.length > MAKS ? `<div class="hint" style="margin-top:6px">… ${fmt(a.length - MAKS)} item lagi. Cari namanya, atau Unduh Excel untuk semuanya.</div>` : ''}` : '<div class="hint">Tidak ada item di daftar ini.</div>';
 }
 function paintRI() {
   const el = $('#ri-body'); if (!el) return;
@@ -3371,10 +3379,11 @@ function jamAwalSO(sets) {
   }
   return awal.slice(11);
 }
-/* isi BA = item yang juga terisi Actual Stock di Unduh Excel: semua BIN-nya sudah dihitung */
+/* isi BA = item yang semua BIN-nya sudah dihitung, ditambah item berstok yang tidak ada di BIN mana pun (Actual 0) */
 function susunBA(data) {
   const items = []; let belum = 0, ulang = 0;
   for (const x of data.items) {
+    if (x.nol) { items.push({ item: x.item, sis: x.sis, actual: 0, sel: -x.sis }); continue; }
     const hitung = x.lokasi.filter(b => b.isi != null);
     if (!hitung.length || x.lokasi.some(b => b.isi == null && !b.temuan)) { if (!x.luar) belum++; continue; }
     const actual = hitung.reduce((a, b) => a + b.isi, 0);
@@ -3383,7 +3392,8 @@ function susunBA(data) {
   }
   const beda = items.filter(x => x.sel);
   return { total: items.length, cocok: items.length - beda.length, beda, net: beda.reduce((a, x) => a + x.sel, 0),
-    belum, ulang, luar: data.luar.length };
+    belum, ulang, luar: data.lengkap ? 0 : data.luar.length, nol: data.lengkap ? data.luar.length : 0,
+    noMoka: data.items.filter(x => x.tanpaStok && x.input) };
 }
 const baKode = () => { const m = tglPecah(BA.tgl); return `BA/${BA_KODE}/${String(BA.seri).padStart(4, '0')}/${ROMAWI[m[2] - 1]}/${m[1]}`; };
 function baKertas(h) {
@@ -3414,7 +3424,7 @@ function baTampil() {
       <label>Jam SO<input id="ba-jam" type="time" value="${esc(BA.jam || jamAwalSO(RI.sets))}"></label>
       <span class="ba-sp"></span><button type="button" class="btn" data-ba="tutup">Tutup</button><button type="button" class="btn pri" data-ba="cetak">Cetak / Simpan PDF</button></div>
     ${ingat.length ? `<div class="ba-ingat"><b>Angka belum final:</b> ${ingat.join(' · ')}.</div>` : ''}
-    <div class="hint">Data per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kolom ALASAN dan nama tanda tangan bisa diketik langsung. Nilai rupiah kosong karena aplikasi tidak punya data harga.</div></div>
+    <div class="hint">Data per ${new Date(RI.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kolom ALASAN dan nama tanda tangan bisa diketik langsung. Nilai rupiah kosong karena aplikasi tidak punya data harga.${h.nol ? ` <b>${fmt(h.nol)}</b> item berstok tidak ada di BIN mana pun, jadi dicatat ACTUAL 0.` : ''}${h.noMoka.length ? ` <b>${fmt(h.noMoka.length)}</b> item ikut di BA tetapi tidak ada di file MOKA: ${h.noMoka.slice(0, 8).map(x => `${esc(x.item)} (${fmt(x.input)})`).join('; ')}${h.noMoka.length > 8 ? '; …' : ''}.` : ''}</div></div>
     <div class="ba-kertas" id="ba-kertas">${baKertas(h)}</div>`;
   document.body.appendChild(el); document.body.classList.add('ba-buka', 'lock');
   el.addEventListener('click', e => {
@@ -3449,11 +3459,12 @@ window.addEventListener('hashchange', baTutup);
 function riExcel() {
   if (!ADJ) return infoBox('File Adjustment belum ada di perangkat ini', 'Pilih dulu file <b>Inventory Adjustment Template</b> di kartu <b>Upload QTY SISTEM</b>. Sesudah itu Unduh Excel bisa dipakai.');
   const d = RI.data; if (!d) return toast('Belum ada data', 'info');
-  const h = susunAdj(ADJ, d.items);
+  const h = susunAdj(ADJ, d);
   download('GRAND SO ' + tglPanjang(BA.tgl) + '.csv', toCSV(h.rows) + '\r\n', 'text/csv', false);      // tanpa BOM, sama dengan file aslinya
-  if (!h.sebagian && !h.takAda.length) return toast(fmt(h.diisi) + ' item terisi Actual Stock');
+  if (!h.sebagian && !h.takAda.length && !h.stokBeda) return toast(fmt(h.diisi) + ' item terisi Actual Stock');
   const jml = x => x.lokasi.reduce((a, b) => a + (b.isi || 0), 0);
   infoBox('Sudah diunduh', `<b>${fmt(h.diisi)}</b> item terisi Actual Stock.`
+    + (h.stokBeda ? `<br><br>In Stock <b>${fmt(h.stokBeda)}</b> item disamakan dengan tab <b>QTY SISTEM</b>, karena file Adjustment yang tersimpan di perangkat ini berbeda.` : '')
     + (h.sebagian ? `<br><br><b>${fmt(h.sebagian)}</b> item dikosongkan karena masih ada BIN-nya yang belum dihitung.` : '')
     + (h.takAda.length ? `<br><br><b>${fmt(h.takAda.length)}</b> item yang dihitung tidak ada di file Adjustment, jadi tidak ikut: ${h.takAda.slice(0, 20).map(x => `${esc(x.item)} (${fmt(jml(x))})`).join('; ')}${h.takAda.length > 20 ? '; …' : ''}` : ''));
 }
